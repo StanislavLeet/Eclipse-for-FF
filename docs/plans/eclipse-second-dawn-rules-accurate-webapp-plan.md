@@ -123,14 +123,14 @@ with email notifications. Private use among friends and family.
 - Create: `app/models/sector_token.py`
 - Create: `tests/rules/test_map_generation.py`
 
-- [ ] Generate a rules-accurate initial galaxy with Galactic Center, ring layout, faction-specific starting sectors, and correct player-count geometry
-- [ ] Add guardian-sector placement in unused start zones and enforce the six-player exception
-- [ ] Respect optional Hyperlanes/Hyperportals module configuration during sector pool creation and map setup
-- [ ] Persist sector orientation / rotation because wormhole direction is rules-critical
-- [ ] Validate wormhole-facing legality for setup sectors and future explored sector placement
-- [ ] Expose a backend map representation suitable for both rules validation and frontend rendering
-- [ ] Write tests: 2/3/4/5/6-player setup, guardian placement, six-player no-guardian rule, hyperportal module on/off, orientation correctness
-- [ ] Run test suite - must pass before task 7
+- [x] Generate a rules-accurate initial galaxy with Galactic Center, ring layout, faction-specific starting sectors, and correct player-count geometry
+- [x] Add guardian-sector placement in unused start zones and enforce the six-player exception
+- [x] Respect optional Hyperlanes/Hyperportals module configuration during sector pool creation and map setup
+- [x] Persist sector orientation / rotation because wormhole direction is rules-critical
+- [x] Validate wormhole-facing legality for setup sectors and future explored sector placement
+- [x] Expose a backend map representation suitable for both rules validation and frontend rendering
+- [x] Write tests: 2/3/4/5/6-player setup, guardian placement, six-player no-guardian rule, hyperportal module on/off, orientation correctness
+- [x] Run test suite - must pass before task 7
 
 ### Task 7: Round Engine, Action Economy, and Action Token State
 

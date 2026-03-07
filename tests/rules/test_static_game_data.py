@@ -109,19 +109,19 @@ class TestSectorCatalogCompleteness:
         actual_ids = {t.tile_id for t in OUTER_RING_TILES}
         assert actual_ids == expected_ids
 
-    def test_homeworld_tiles_cover_all_nine_factions(self):
+    def test_homeworld_tiles_cover_all_ten_factions(self):
         expected_factions = {
             "human", "eridani_empire", "hydran_progress", "planta",
             "descendants_of_draco", "mechanema", "orion_hegemony",
-            "exiles", "terran_directorate",
+            "exiles", "terran_directorate", "the_enlightened",
         }
         assert set(HOMEWORLD_TILES.keys()) == expected_factions
 
-    def test_starting_sector_tiles_cover_all_nine_factions(self):
+    def test_starting_sector_tiles_cover_all_ten_factions(self):
         expected_factions = {
             "human", "eridani_empire", "hydran_progress", "planta",
             "descendants_of_draco", "mechanema", "orion_hegemony",
-            "exiles", "terran_directorate",
+            "exiles", "terran_directorate", "the_enlightened",
         }
         assert set(STARTING_SECTOR_TILES.keys()) == expected_factions
 
@@ -146,11 +146,12 @@ class TestSectorDuplicateIDs:
 
     def test_all_tiles_lookup_covers_all_categories(self):
         total_expected = (
-            1                           # GC
-            + len(INNER_RING_TILES)     # 16
-            + len(OUTER_RING_TILES)     # 20
-            + len(HOMEWORLD_TILES)      # 9
-            + len(STARTING_SECTOR_TILES)  # 9
+            1                             # GC
+            + 1                           # GUARDIAN_SECTOR setup tile
+            + len(INNER_RING_TILES)       # 16
+            + len(OUTER_RING_TILES)       # 20
+            + len(HOMEWORLD_TILES)        # 10
+            + len(STARTING_SECTOR_TILES)  # 10
         )
         assert len(ALL_TILES) == total_expected, (
             f"ALL_TILES has {len(ALL_TILES)} entries, expected {total_expected}"

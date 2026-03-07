@@ -602,6 +602,18 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         printed_vp=0,
         neutral_defender=None,
     ),
+    "the_enlightened": SystemTile(
+        tile_id="HW_the_enlightened",
+        name="Enlightened Homeworld",
+        tile_category="homeworld",
+        planets=[Planet("science"), Planet("science"), Planet("money")],
+        wormholes=[3],
+        ancient_ships_count=0,
+        has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -721,9 +733,47 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
     ),
 }
 
+# ---------------------------------------------------------------------------
+# Guardian sector template (used at unused homeworld positions in sub-6p games)
+# The guardian tile occupies a homeworld position and is defended by a Guardian NPC.
+# It has no planets and one inward wormhole (adjusted by rotation at setup time).
+# ---------------------------------------------------------------------------
+
+GUARDIAN_SECTOR = SystemTile(
+    tile_id="GUARDIAN",
+    name="Guardian Sector",
+    tile_category="homeworld",
+    planets=[],
+    wormholes=[3],  # Default inward wormhole; rotated to point toward center at setup
+    ancient_ships_count=0,
+    has_discovery=False,
+    ring=-1,
+    printed_vp=0,
+    neutral_defender="guardian",
+    special_flags=[],
+)
+
+# ---------------------------------------------------------------------------
+# Starting sector tiles extension: add the_enlightened
+# ---------------------------------------------------------------------------
+
+STARTING_SECTOR_TILES["the_enlightened"] = SystemTile(
+    tile_id="SS_the_enlightened",
+    name="Enlightened Expanse",
+    tile_category="starting_sector",
+    planets=[Planet("science")],
+    wormholes=[0, 3],
+    ancient_ships_count=0,
+    has_discovery=False,
+    ring=-1,
+    printed_vp=0,
+    neutral_defender=None,
+)
+
 # Convenience lookup by tile_id (all keys are tile_id strings like "GC", "I01", "HW_human")
 ALL_TILES: dict[str, SystemTile] = {
     GALACTIC_CENTER.tile_id: GALACTIC_CENTER,
+    GUARDIAN_SECTOR.tile_id: GUARDIAN_SECTOR,
     **{t.tile_id: t for t in INNER_RING_TILES},
     **{t.tile_id: t for t in OUTER_RING_TILES},
     **{t.tile_id: t for t in HOMEWORLD_TILES.values()},

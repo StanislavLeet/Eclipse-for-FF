@@ -14,5 +14,6 @@ from app.models.player_resources import PlayerResources  # noqa: F401
 from app.models.player_technology import PlayerTechnology  # noqa: F401
 from app.models.ship import Ship  # noqa: F401
 from app.models.ship_blueprint import ShipBlueprint  # noqa: F401
+from app.models.sector_token import SectorToken  # noqa: F401
 from app.models.system import System  # noqa: F401
 from app.models.user import User  # noqa: F401

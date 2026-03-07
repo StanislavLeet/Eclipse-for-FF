@@ -230,26 +230,25 @@ class TestMapGenerationForPlayerCounts:
         assert len(tiles) > 0
 
     async def test_tile_counts_2players(self, db_client: AsyncClient, db_session: AsyncSession):
-        """2-player game: GC(1) + ring1(6) + 2 starting sectors(2) + ring2 remainder(10) + 2 homeworlds(2) = 21."""
+        """2-player: GC(1) + ring1(6) + 2 SS(2) + ring2 remainder(10) + 2 HW(2) + 4 guardians(4) = 25."""
         host_token, game_id = await self._start_game_with_n_players(db_client, 2)
         result = await db_session.execute(select(HexTile).where(HexTile.game_id == game_id))
         tiles = list(result.scalars().all())
-        # GC + 6 inner + 2 starting sectors + 10 outer (ring2 remaining) + 2 homeworlds = 21
-        assert len(tiles) == 21
+        assert len(tiles) == 25
 
     async def test_tile_counts_3players(self, db_client: AsyncClient, db_session: AsyncSession):
-        """3P: GC(1) + ring1(6) + 3 SS + 9 outer(ring2) + 3 HW = 22."""
+        """3P: GC(1) + ring1(6) + 3 SS(3) + ring2 remainder(9) + 3 HW(3) + 3 guardians(3) = 25."""
         host_token, game_id = await self._start_game_with_n_players(db_client, 3)
         result = await db_session.execute(select(HexTile).where(HexTile.game_id == game_id))
         tiles = list(result.scalars().all())
-        assert len(tiles) == 22
+        assert len(tiles) == 25
 
     async def test_tile_counts_4players(self, db_client: AsyncClient, db_session: AsyncSession):
-        """4P: GC(1) + ring1(6) + 4 SS + 8 outer(ring2) + 4 HW = 23."""
+        """4P: GC(1) + ring1(6) + 4 SS(4) + ring2 remainder(8) + 4 HW(4) + 2 guardians(2) = 25."""
         host_token, game_id = await self._start_game_with_n_players(db_client, 4)
         result = await db_session.execute(select(HexTile).where(HexTile.game_id == game_id))
         tiles = list(result.scalars().all())
-        assert len(tiles) == 23
+        assert len(tiles) == 25
 
     async def test_tile_counts_5players(self, db_client: AsyncClient, db_session: AsyncSession):
         """5P: GC(1) + ring1(6) + 5 SS + 7 outer(ring2) + 5 HW + 13 outer(ring3) = 37."""
@@ -293,6 +292,7 @@ class TestMapGenerationForPlayerCounts:
             select(HexTile).where(
                 HexTile.game_id == game_id,
                 HexTile.tile_type == TileType.homeworld,
+                HexTile.owner_player_id.is_not(None),
             )
         )
         homeworlds = list(result.scalars().all())
@@ -329,7 +329,7 @@ class TestMapGenerationForPlayerCounts:
             assert tile.is_explored is False
 
     async def test_system_records_for_explored_tiles(self, db_client: AsyncClient, db_session: AsyncSession):
-        """All pre-explored tiles (GC, homeworlds, starting sectors) should have System records."""
+        """All pre-explored tiles (GC, homeworlds, starting sectors, guardians) should have System records."""
         _, game_id = await self._start_game_with_n_players(db_client, 2)
         result = await db_session.execute(
             select(HexTile).where(
@@ -338,7 +338,8 @@ class TestMapGenerationForPlayerCounts:
             )
         )
         explored_tiles = list(result.scalars().all())
-        assert len(explored_tiles) == 5  # GC + 2 HW + 2 SS
+        # GC(1) + 2 player HW(2) + 2 SS(2) + 4 guardian sectors(4) = 9
+        assert len(explored_tiles) == 9
 
         for tile in explored_tiles:
             sys_result = await db_session.execute(
@@ -376,12 +377,13 @@ class TestMapGenerationForPlayerCounts:
             assert dist == 2, f"Starting sector at ({ss.q},{ss.r}) has distance {dist}, expected 2"
 
     async def test_two_player_homeworlds_are_opposite(self, db_client: AsyncClient, db_session: AsyncSession):
-        """In a 2-player game, homeworlds should be on opposite sides (spokes 0 and 3)."""
+        """In a 2-player game, player homeworlds should be on opposite sides (spokes 0 and 3)."""
         _, game_id = await self._start_game_with_n_players(db_client, 2)
         result = await db_session.execute(
             select(HexTile).where(
                 HexTile.game_id == game_id,
                 HexTile.tile_type == TileType.homeworld,
+                HexTile.owner_player_id.is_not(None),
             )
         )
         homeworlds = list(result.scalars().all())
@@ -448,7 +450,8 @@ class TestGetMapEndpoint:
         map_resp = await db_client.get(f"/games/{game['id']}/map", headers=headers)
         tiles = map_resp.json()
 
-        homeworlds = [t for t in tiles if t["tile_type"] == "homeworld"]
+        # Filter to player-owned homeworlds only (guardian tiles also have type "homeworld")
+        homeworlds = [t for t in tiles if t["tile_type"] == "homeworld" and t["owner_player_id"] is not None]
         assert len(homeworlds) == 2
         for hw in homeworlds:
             assert hw["system"] is not None
