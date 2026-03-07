@@ -42,3 +42,9 @@ class Player(Base):
 
     # Rules-accurate scoring breakdown with all VP sources.
     score_breakdown: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+
+    # Tracks how many times each action type has been taken this round.
+    # Keys are ActionType string values (e.g. "explore", "build").
+    # Used to calculate escalating influence-disc costs per action type.
+    # Reset to {} at the start of each new round.
+    action_counts: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)

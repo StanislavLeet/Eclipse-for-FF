@@ -488,7 +488,7 @@ class TestTurnEngineDirect:
 
         # Manually set game to combat phase
         game.current_phase = GamePhase.combat
-        with pytest.raises(ValueError, match="[Aa]ctivation"):
+        with pytest.raises(ValueError, match="[Aa]ction"):
             validate_action(game, active, ActionType.pass_action)
 
     async def test_validate_action_not_your_turn_raises(

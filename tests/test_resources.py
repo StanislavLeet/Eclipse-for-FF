@@ -271,7 +271,8 @@ class TestInfluenceDiscs:
         )
 
         data = await get_resources(db_client, game_id, host_player["id"], tokens[0])
-        assert data["influence_discs_used"] == 2
+        # Player 0 takes two upgrade actions. Escalating costs: first=1 disc, second=2 discs → 3 total
+        assert data["influence_discs_used"] == 3
 
     async def test_upkeep_resets_influence_discs(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(db_client, num_players=2)

@@ -5,10 +5,10 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.game import GameStatus
 from app.models.user import User
-from app.schemas.turn import ActionRequest, ActionResponse, PlayerResourceResponse
+from app.schemas.turn import ActionRequest, ActionResponse, PlayerResourceResponse, TurnStateResponse
 from app.services.game_service import get_game, get_player_in_game, get_players_for_game
 from app.services.resource_service import get_player_resources
-from app.services.turn_engine import advance_phase, get_game_actions, submit_action
+from app.services.turn_engine import advance_phase, get_game_actions, get_turn_state, submit_action
 
 router = APIRouter(prefix="/games", tags=["turns"])
 
@@ -94,6 +94,33 @@ async def advance_game_phase(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     return {"current_phase": game.current_phase, "current_round": game.current_round}
+
+
+@router.get("/{game_id}/turn-state", response_model=TurnStateResponse)
+async def get_game_turn_state(
+    game_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the current action token and cost-track state for all players.
+
+    Available to any participant in the game (not lobby-only).
+    """
+    game = await _get_active_game_or_404(db, game_id)
+    if game.status == GameStatus.lobby:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Game has not started yet",
+        )
+
+    requester = await get_player_in_game(db, game_id, current_user.id)
+    if requester is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="You are not a player in this game"
+        )
+
+    state = await get_turn_state(db, game_id)
+    return state
 
 
 @router.get(

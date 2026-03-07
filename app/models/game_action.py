@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, JSON, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, JSON, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -19,6 +19,17 @@ class ActionType(str, enum.Enum):
     pass_action = "pass"
 
 
+# The six primary action types that have cost tracks (Pass is free).
+COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
+    ActionType.explore,
+    ActionType.influence,
+    ActionType.build,
+    ActionType.research,
+    ActionType.move,
+    ActionType.upgrade,
+})
+
+
 class GameAction(Base):
     __tablename__ = "game_actions"
 
@@ -31,3 +42,12 @@ class GameAction(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     round_number: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # Number of influence discs spent for this action (0 for pass, escalates per type).
+    action_cost: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # Ordinal position of this action within the round, for replay ordering.
+    sequence_in_round: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # Game phase during which the action was recorded (for history completeness).
+    phase: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)

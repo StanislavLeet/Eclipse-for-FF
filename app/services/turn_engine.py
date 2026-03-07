@@ -1,15 +1,39 @@
+"""Turn engine for Eclipse: Second Dawn.
+
+Implements the rules-accurate three-phase round structure:
+  Action phase  – players take actions in turn order until all have passed
+  Combat phase  – all sector battles resolved (engine or host-triggered)
+  Upkeep phase  – income, influence costs, colony ship refresh
+
+Action cost tracks
+------------------
+Each of the six primary action types (Explore, Influence, Build, Research,
+Move, Upgrade) has an independent escalating cost track per player per round.
+The first activation of a given type costs 1 influence disc, the second costs
+2, the third costs 3, and so on.  Pass always costs 0 discs.
+
+Action token state
+------------------
+Each player's action_token_state mirrors the physical token on the player board:
+  action   – player may take an action (default at round start)
+  passed   – player has passed; their token flips to the passed side
+
+The reaction side (for certain diplomatic/technology effects) is tracked as
+  reaction – reserved for future implementation (diplomacy/tech effects)
+"""
+
 import logging
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.game import Game, GamePhase, GameStatus
-from app.models.game_action import ActionType, GameAction
+from app.models.enums import ActionTokenState, GamePhase, GameStatus
+from app.models.game import Game
+from app.models.game_action import ActionType, COSTED_ACTION_TYPES, GameAction
 from app.models.player import Player
 from app.services.resource_service import (
     apply_upkeep_for_game,
-    use_influence_disc,
     validate_and_deduct_build_cost,
 )
 from app.services.ship_service import apply_upgrade, build_ship
@@ -17,6 +41,82 @@ from app.services.research_service import get_player_tech_ids
 
 logger = logging.getLogger(__name__)
 
+
+# ---------------------------------------------------------------------------
+# Action cost tracks
+# ---------------------------------------------------------------------------
+
+def get_action_cost(player: Player, action_type: ActionType) -> int:
+    """Return the influence-disc cost for the player's next use of action_type.
+
+    In Eclipse: Second Dawn each subsequent use of the same action type within
+    a round costs one additional influence disc.  First use costs 1 disc,
+    second costs 2, etc.  Pass action always costs 0.
+
+    The ``action_counts`` dict on the Player tracks uses per type this round.
+    """
+    if action_type not in COSTED_ACTION_TYPES:
+        # Pass (and any future non-costed actions) are always free.
+        return 0
+    counts: dict = player.action_counts or {}
+    return counts.get(action_type.value, 0) + 1
+
+
+def get_extra_activations(player: Player, action_type: ActionType) -> int:
+    """Hook for faction and technology effects that grant extra activations.
+
+    Returns the number of *additional* times the player may take action_type
+    this round beyond the standard availability.  Currently always returns 0;
+    future tasks (Task 9 – Technology, Task 10 – Ships) will hook faction and
+    technology bonuses in here.
+    """
+    return 0  # noqa: SIM910 – placeholder for future bonus hooks
+
+
+def _update_action_counts(player: Player, action_type: ActionType) -> None:
+    """Increment the per-type action counter for cost escalation tracking."""
+    if action_type not in COSTED_ACTION_TYPES:
+        return
+    counts: dict = dict(player.action_counts) if player.action_counts else {}
+    key = action_type.value
+    counts[key] = counts.get(key, 0) + 1
+    player.action_counts = counts
+
+
+def _reset_action_counts(players: list[Player]) -> None:
+    """Reset action counts for all players at the start of a new round."""
+    for p in players:
+        p.action_counts = {}
+
+
+# ---------------------------------------------------------------------------
+# Influence disc helpers
+# ---------------------------------------------------------------------------
+
+async def _deduct_influence_discs(player_id: int, count: int, db: AsyncSession) -> None:
+    """Remove ``count`` influence discs from the player's available supply.
+
+    Raises ValueError if the player does not have enough discs remaining.
+    """
+    from app.models.player_resources import PlayerResources
+    result = await db.execute(
+        select(PlayerResources).where(PlayerResources.player_id == player_id)
+    )
+    resources = result.scalar_one_or_none()
+    if resources is None:
+        raise ValueError("Player has no resources record")
+    remaining = resources.influence_discs_total - resources.influence_discs_used
+    if remaining < count:
+        raise ValueError(
+            f"Insufficient influence discs: need {count}, have {remaining}"
+        )
+    resources.influence_discs_used += count
+    await db.flush()
+
+
+# ---------------------------------------------------------------------------
+# Queries
+# ---------------------------------------------------------------------------
 
 async def get_active_player(db: AsyncSession, game_id: int) -> Player | None:
     result = await db.execute(
@@ -29,27 +129,81 @@ async def get_game_actions(db: AsyncSession, game_id: int) -> list[GameAction]:
     result = await db.execute(
         select(GameAction)
         .where(GameAction.game_id == game_id)
-        .order_by(GameAction.timestamp)
+        .order_by(GameAction.round_number, GameAction.sequence_in_round, GameAction.timestamp)
     )
     return list(result.scalars().all())
 
+
+async def _get_sequence_in_round(db: AsyncSession, game_id: int, round_number: int) -> int:
+    """Return the next sequence number for an action in the given round."""
+    result = await db.execute(
+        select(GameAction)
+        .where(GameAction.game_id == game_id, GameAction.round_number == round_number)
+    )
+    existing = list(result.scalars().all())
+    return len(existing)
+
+
+async def get_turn_state(db: AsyncSession, game_id: int) -> dict:
+    """Return a snapshot of the current turn/action state for all players.
+
+    Includes per-player action token state, action counts, and the computed
+    cost for each action type's next use.  Suitable for frontend consumption.
+    """
+    result = await db.execute(select(Player).where(Player.game_id == game_id))
+    players = sorted(
+        result.scalars().all(),
+        key=lambda p: p.turn_order if p.turn_order is not None else 0,
+    )
+
+    player_states = []
+    for p in players:
+        costs = {
+            action_type.value: get_action_cost(p, action_type)
+            for action_type in COSTED_ACTION_TYPES
+        }
+        player_states.append({
+            "player_id": p.id,
+            "user_id": p.user_id,
+            "turn_order": p.turn_order,
+            "is_active_turn": p.is_active_turn,
+            "has_passed": p.has_passed,
+            "action_token_state": (
+                p.action_token_state.value if p.action_token_state else None
+            ),
+            "action_counts": p.action_counts or {},
+            "next_action_costs": costs,
+        })
+
+    return {"players": player_states}
+
+
+# ---------------------------------------------------------------------------
+# Turn initialisation
+# ---------------------------------------------------------------------------
 
 async def initialize_turn_state(db: AsyncSession, game: Game) -> None:
     """Set up turn state when a game starts (called from game_service.start_game)."""
     result = await db.execute(select(Player).where(Player.game_id == game.id))
     players = list(result.scalars().all())
 
-    # Sort by turn_order and mark the first player as active
     sorted_players = sorted(players, key=lambda p: p.turn_order if p.turn_order is not None else 0)
     for player in sorted_players:
         player.is_active_turn = False
         player.has_passed = False
+        player.action_token_state = ActionTokenState.action
+        player.action_counts = {}
 
     if sorted_players:
         sorted_players[0].is_active_turn = True
 
     game.current_phase = GamePhase.action
+    await db.flush()
 
+
+# ---------------------------------------------------------------------------
+# Action validation
+# ---------------------------------------------------------------------------
 
 def validate_action(
     game: Game, player: Player, action_type: ActionType
@@ -58,12 +212,21 @@ def validate_action(
     if game.status != GameStatus.active:
         raise ValueError("Game is not active")
     if game.current_phase != GamePhase.action:
-        raise ValueError(f"Actions can only be submitted during the activation phase, current phase: {game.current_phase}")
+        raise ValueError(
+            f"Actions can only be submitted during the action phase, "
+            f"current phase: {game.current_phase}"
+        )
     if not player.is_active_turn:
         raise ValueError("It is not your turn")
     if player.has_passed:
         raise ValueError("You have already passed this round")
+    if player.action_token_state == ActionTokenState.passed:
+        raise ValueError("You have already passed this round")
 
+
+# ---------------------------------------------------------------------------
+# Action submission
+# ---------------------------------------------------------------------------
 
 async def submit_action(
     db: AsyncSession,
@@ -75,11 +238,12 @@ async def submit_action(
     """Record an action, update turn state, and trigger phase transitions if needed."""
     validate_action(game, player, action_type)
 
-    # Non-pass actions consume one influence disc from the player's supply
-    if action_type != ActionType.pass_action:
-        await use_influence_disc(player.id, db)
+    # Calculate and deduct escalating influence-disc cost
+    cost = get_action_cost(player, action_type)
+    if cost > 0:
+        await _deduct_influence_discs(player.id, cost, db)
 
-    # Spending validation for specific action types
+    # Execute action-type-specific logic
     if action_type == ActionType.build and payload and "ship_type" in payload:
         await validate_and_deduct_build_cost(player.id, payload["ship_type"], db)
         await build_ship(player.id, game.id, payload["ship_type"], db)
@@ -155,17 +319,29 @@ async def submit_action(
             planet_slot=payload["planet_slot"],
         )
 
+    # Determine sequence number for replay ordering
+    sequence_in_round = await _get_sequence_in_round(db, game.id, game.current_round)
+
     action = GameAction(
         game_id=game.id,
         player_id=player.id,
         action_type=action_type,
         payload=payload,
         round_number=game.current_round,
+        action_cost=cost,
+        sequence_in_round=sequence_in_round,
+        phase=game.current_phase.value if game.current_phase else None,
     )
     db.add(action)
 
+    # Update action cost tracking and token state
+    _update_action_counts(player, action_type)
+
     if action_type == ActionType.pass_action:
         player.has_passed = True
+        player.action_token_state = ActionTokenState.passed
+    else:
+        player.action_token_state = ActionTokenState.action
 
     await _advance_turn(db, game, player)
 
@@ -183,6 +359,10 @@ async def submit_action(
 
     return action
 
+
+# ---------------------------------------------------------------------------
+# Turn advancement and phase transitions
+# ---------------------------------------------------------------------------
 
 async def _advance_turn(db: AsyncSession, game: Game, current_player: Player) -> None:
     """Move active turn to the next eligible player, or transition the phase."""
@@ -225,10 +405,6 @@ async def _transition_phase(
         await resolve_combat_for_game(game.id, game.current_round, db)
         game.current_phase = GamePhase.upkeep
     elif game.current_phase == GamePhase.upkeep:
-        # Run Galactic Council vote if the center has been explored
-        from app.services.council_service import run_council_if_active
-        await run_council_if_active(db, game, [p.id for p in players])
-
         # Apply upkeep (income, influence costs, bankruptcy) for all players
         await apply_upkeep_for_game([p.id for p in players], db)
 
@@ -247,6 +423,10 @@ async def _transition_phase(
         for p in players:
             p.has_passed = False
             p.is_active_turn = False
+            p.action_token_state = ActionTokenState.action
+
+        # Reset action cost tracks for the new round
+        _reset_action_counts(players)
 
         # First player becomes active
         first_player = min(

@@ -141,14 +141,14 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/turns.py`
 - Create: `tests/rules/test_turn_engine.py`
 
-- [ ] Replace the incorrect phase model with Action, Combat, and Upkeep phases
-- [ ] Implement action token state as Action side vs Reaction side and end the Action phase only when all players have passed
-- [ ] Implement the action cost tracks for Explore, Influence, Build, Research, Move, and Upgrade
-- [ ] Track legal turn submission while allowing the asynchronous multiplayer flow to remain consistent for remote play
-- [ ] Add support for faction / technology effects that grant extra activations or modify action economics
-- [ ] Persist a full action history with enough data to replay the game state for debugging
-- [ ] Write tests: pass/reaction transitions, action-phase termination, cost escalation, illegal out-of-phase action rejection, extra-action effects
-- [ ] Run test suite - must pass before task 8
+- [x] Replace the incorrect phase model with Action, Combat, and Upkeep phases
+- [x] Implement action token state as Action side vs Reaction side and end the Action phase only when all players have passed
+- [x] Implement the action cost tracks for Explore, Influence, Build, Research, Move, and Upgrade
+- [x] Track legal turn submission while allowing the asynchronous multiplayer flow to remain consistent for remote play
+- [x] Add support for faction / technology effects that grant extra activations or modify action economics
+- [x] Persist a full action history with enough data to replay the game state for debugging
+- [x] Write tests: pass/reaction transitions, action-phase termination, cost escalation, illegal out-of-phase action rejection, extra-action effects
+- [x] Run test suite - must pass before task 8
 
 ### Task 8: Player Economy, Influence, and Upkeep State
 

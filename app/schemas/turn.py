@@ -19,6 +19,9 @@ class ActionResponse(BaseModel):
     payload: Optional[dict[str, Any]]
     timestamp: datetime
     round_number: int
+    action_cost: int = 0
+    sequence_in_round: int = 0
+    phase: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -39,3 +42,22 @@ class PlayerResourceResponse(BaseModel):
         return self.influence_discs_total - self.influence_discs_used
 
     model_config = {"from_attributes": True}
+
+
+class PlayerTurnState(BaseModel):
+    """Per-player snapshot of action token and cost track state."""
+
+    player_id: int
+    user_id: int
+    turn_order: Optional[int]
+    is_active_turn: bool
+    has_passed: bool
+    action_token_state: Optional[str]
+    action_counts: dict[str, int]
+    next_action_costs: dict[str, int]
+
+
+class TurnStateResponse(BaseModel):
+    """Current turn/action state for all players in a game."""
+
+    players: list[PlayerTurnState]
