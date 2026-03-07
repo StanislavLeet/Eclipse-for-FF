@@ -128,13 +128,13 @@ async def apply_discovery_effect(
         await db.flush()
 
     elif template.effect_type == "orbital":
-        # Award VP immediately
+        # Orbital markers score their vp_value at game end; award immediately.
         result = await db.execute(
             select(Player).where(Player.id == player_id)
         )
         player = result.scalar_one_or_none()
         if player is not None:
-            player.vp_count += template.effect_value
+            player.vp_count += template.vp_value
             await db.flush()
 
     elif template.effect_type == "ancient_cruiser":

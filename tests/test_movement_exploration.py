@@ -248,7 +248,10 @@ class TestDiscoveryTileStaticData:
         assert len(ids) == len(set(ids))
 
     def test_all_effect_types_valid(self):
-        valid_types = {"money", "science", "materials", "ancient_cruiser", "orbital", "empty"}
+        valid_types = {
+            "money", "science", "materials", "ancient_cruiser", "orbital",
+            "graviton_source", "rare_technology", "empty",
+        }
         for t in DISCOVERY_TILE_TEMPLATES:
             assert t.effect_type in valid_types, (
                 f"{t.discovery_id} has invalid effect_type '{t.effect_type}'"
@@ -634,7 +637,7 @@ class TestApplyDiscoveryEffect:
 
         disc_tile = DiscoveryTile(
             game_id=game.id,
-            discovery_template_id="disc_ancient_1",
+            discovery_template_id="disc_ancient_cruiser_1",
             draw_order=99,
             is_drawn=True,
             drawn_by_player_id=player.id,
