@@ -14,6 +14,15 @@ Opposite of direction d is (d + 3) % 6.
 Wormhole alignment rule: if tile A at (q1,r1) has a wormhole in direction d,
 and tile B is the neighbor in direction d, tile B must have a wormhole in
 direction (d + 3) % 6 for a valid wormhole connection.
+
+Rules-accurate fields added in Task 5:
+  ring            - 0=galactic_center, 1=inner, 2=outer, -1=homeworld/starting_sector
+  printed_vp      - Victory points printed on the tile (scored by controlling player)
+  neutral_defender - NPC type defending this tile at game start: "ancient", "guardian",
+                     "gcds", or None. Guardian placement is setup-time, not tile-inherent;
+                     "guardian" here marks tiles whose guardian-sector occupancy is printed
+                     on the tile (none in base game — setup_rules.py handles guardian placement).
+  special_flags   - List of special rules keys for this tile (e.g., "full_wormhole")
 """
 
 from dataclasses import dataclass, field
@@ -21,7 +30,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Planet:
-    type: str  # "money", "science", "materials"
+    type: str   # "money", "science", "materials"
     advanced: bool = False
 
 
@@ -34,7 +43,18 @@ class SystemTile:
     # Wormhole directions (0-5) relative to tile with no rotation
     wormholes: list[int] = field(default_factory=list)
     ancient_ships_count: int = 0
-    has_discovery: bool = True  # most non-homeworld tiles have a discovery tile
+    has_discovery: bool = True
+
+    # --- Rules-accurate fields (Task 5) ---
+    # Ring level: 0=galactic_center, 1=inner, 2=outer, -1=homeworld/starting_sector
+    ring: int = -1
+    # VP printed on the tile, scored by the controlling player at game end
+    printed_vp: int = 0
+    # NPC type that defends this tile at game start ("ancient", "gcds", or None).
+    # Guardian placement is determined at setup time from setup_rules.py.
+    neutral_defender: str | None = None
+    # Special rule keys for this tile (e.g., "full_wormhole" for tiles open in all 6 dirs)
+    special_flags: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -47,13 +67,16 @@ GALACTIC_CENTER = SystemTile(
     tile_category="galactic_center",
     planets=[],
     wormholes=[0, 1, 2, 3, 4, 5],  # Open in all directions
-    ancient_ships_count=1,  # GCDS (Galactic Center Defense System)
+    ancient_ships_count=1,          # GCDS (Galactic Center Defense System)
     has_discovery=False,
+    ring=0,
+    printed_vp=4,
+    neutral_defender="gcds",
+    special_flags=["full_wormhole"],
 )
 
 # ---------------------------------------------------------------------------
 # Inner ring tiles (placed in ring 1 around Galactic Center)
-# Each has 2-4 wormholes and 0-3 planets.
 # ---------------------------------------------------------------------------
 
 INNER_RING_TILES: list[SystemTile] = [
@@ -64,6 +87,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("science")],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I02",
@@ -72,6 +98,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials"), Planet("money")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I03",
@@ -80,6 +109,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science"), Planet("materials")],
         wormholes=[2, 5],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I04",
@@ -88,6 +120,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money", advanced=True)],
         wormholes=[0, 1, 3],
         ancient_ships_count=2,
+        ring=1,
+        printed_vp=2,
+        neutral_defender="ancient",
     ),
     SystemTile(
         tile_id="I05",
@@ -96,6 +131,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science", advanced=True), Planet("materials")],
         wormholes=[0, 2, 4],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I06",
@@ -104,6 +142,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("money")],
         wormholes=[1, 2, 4, 5],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I07",
@@ -112,6 +153,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials", advanced=True)],
         wormholes=[0, 3],
         ancient_ships_count=2,
+        ring=1,
+        printed_vp=2,
+        neutral_defender="ancient",
     ),
     SystemTile(
         tile_id="I08",
@@ -120,6 +164,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science"), Planet("science")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I09",
@@ -128,6 +175,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials"), Planet("materials")],
         wormholes=[2, 5],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I10",
@@ -136,6 +186,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("science"), Planet("materials")],
         wormholes=[0, 1, 3, 4],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=3,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I11",
@@ -144,6 +197,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money", advanced=True), Planet("science")],
         wormholes=[0, 2, 3, 5],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I12",
@@ -152,6 +208,10 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[],
         wormholes=[0, 1, 2, 3, 4, 5],
         ancient_ships_count=3,
+        ring=1,
+        printed_vp=3,
+        neutral_defender="ancient",
+        special_flags=["full_wormhole"],
     ),
     SystemTile(
         tile_id="I13",
@@ -160,6 +220,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science", advanced=True)],
         wormholes=[1, 2, 4, 5],
         ancient_ships_count=2,
+        ring=1,
+        printed_vp=2,
+        neutral_defender="ancient",
     ),
     SystemTile(
         tile_id="I14",
@@ -168,6 +231,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("materials")],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I15",
@@ -176,6 +242,9 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science")],
         wormholes=[2, 5],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=1,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="I16",
@@ -184,11 +253,14 @@ INNER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials", advanced=True), Planet("money")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=1,
+        printed_vp=2,
+        neutral_defender=None,
     ),
 ]
 
 # ---------------------------------------------------------------------------
-# Outer ring tiles (placed in rings 2-3 for larger games)
+# Outer ring tiles (placed in ring 2 for larger games)
 # ---------------------------------------------------------------------------
 
 OUTER_RING_TILES: list[SystemTile] = [
@@ -199,6 +271,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("science")],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O02",
@@ -207,6 +282,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials"), Planet("materials")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O03",
@@ -215,6 +293,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science", advanced=True)],
         wormholes=[2, 5],
         ancient_ships_count=2,
+        ring=2,
+        printed_vp=3,
+        neutral_defender="ancient",
     ),
     SystemTile(
         tile_id="O04",
@@ -223,6 +304,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money", advanced=True), Planet("science")],
         wormholes=[0, 2, 3, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O05",
@@ -231,6 +315,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("money"), Planet("science")],
         wormholes=[0, 1, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=3,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O06",
@@ -239,6 +326,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science"), Planet("materials")],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O07",
@@ -247,6 +337,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials", advanced=True), Planet("materials")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O08",
@@ -255,6 +348,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("science"), Planet("materials")],
         wormholes=[2, 3, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=3,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O09",
@@ -263,6 +359,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science", advanced=True), Planet("science")],
         wormholes=[0, 1, 3, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O10",
@@ -271,6 +370,10 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[],
         wormholes=[0, 1, 2, 3, 4, 5],
         ancient_ships_count=4,
+        ring=2,
+        printed_vp=4,
+        neutral_defender="ancient",
+        special_flags=["full_wormhole"],
     ),
     SystemTile(
         tile_id="O11",
@@ -279,6 +382,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money", advanced=True)],
         wormholes=[0, 3],
         ancient_ships_count=2,
+        ring=2,
+        printed_vp=3,
+        neutral_defender="ancient",
     ),
     SystemTile(
         tile_id="O12",
@@ -287,6 +393,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials"), Planet("science")],
         wormholes=[1, 2, 4, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O13",
@@ -295,6 +404,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("materials")],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O14",
@@ -303,6 +415,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science"), Planet("science"), Planet("materials")],
         wormholes=[2, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=3,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O15",
@@ -311,6 +426,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials", advanced=True), Planet("science")],
         wormholes=[1, 2, 4, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O16",
@@ -319,6 +437,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("science", advanced=True)],
         wormholes=[0, 1, 3, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O17",
@@ -327,6 +448,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials"), Planet("money")],
         wormholes=[2, 5],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O18",
@@ -335,6 +459,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("science"), Planet("materials", advanced=True)],
         wormholes=[0, 3],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O19",
@@ -343,6 +470,9 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("money"), Planet("money")],
         wormholes=[1, 4],
         ancient_ships_count=0,
+        ring=2,
+        printed_vp=2,
+        neutral_defender=None,
     ),
     SystemTile(
         tile_id="O20",
@@ -351,13 +481,16 @@ OUTER_RING_TILES: list[SystemTile] = [
         planets=[Planet("materials", advanced=True)],
         wormholes=[2, 3, 5],
         ancient_ships_count=2,
+        ring=2,
+        printed_vp=3,
+        neutral_defender="ancient",
     ),
 ]
 
 # ---------------------------------------------------------------------------
-# Homeworld tiles (one per species — placed at the outer ring edge)
+# Homeworld tiles (one per faction — placed at the outer ring edge)
 # Homeworld tiles are always explored and owned by the respective player.
-# They have wormholes toward the interior of the map only.
+# ring=-1, printed_vp=0 (homeworlds do not score sector VP at game end).
 # ---------------------------------------------------------------------------
 
 HOMEWORLD_TILES: dict[str, SystemTile] = {
@@ -366,9 +499,12 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         name="Sol (Human Homeworld)",
         tile_category="homeworld",
         planets=[Planet("money"), Planet("science"), Planet("materials")],
-        wormholes=[3],  # Single wormhole pointing inward (adjusted by map generator)
+        wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "eridani_empire": SystemTile(
         tile_id="HW_eridani_empire",
@@ -378,6 +514,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "hydran_progress": SystemTile(
         tile_id="HW_hydran_progress",
@@ -387,6 +526,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "planta": SystemTile(
         tile_id="HW_planta",
@@ -396,6 +538,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "descendants_of_draco": SystemTile(
         tile_id="HW_descendants_of_draco",
@@ -405,6 +550,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "mechanema": SystemTile(
         tile_id="HW_mechanema",
@@ -414,6 +562,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "orion_hegemony": SystemTile(
         tile_id="HW_orion_hegemony",
@@ -423,6 +574,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "exiles": SystemTile(
         tile_id="HW_exiles",
@@ -432,6 +586,9 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "terran_directorate": SystemTile(
         tile_id="HW_terran_directorate",
@@ -441,12 +598,16 @@ HOMEWORLD_TILES: dict[str, SystemTile] = {
         wormholes=[3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
 }
 
 # ---------------------------------------------------------------------------
 # Starting sector tiles (adjacent to homeworld, between homeworld and inner ring)
 # These are pre-explored by the player at game start.
+# ring=-1, printed_vp=0 (starting sectors do not score sector VP).
 # ---------------------------------------------------------------------------
 
 STARTING_SECTOR_TILES: dict[str, SystemTile] = {
@@ -458,6 +619,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "eridani_empire": SystemTile(
         tile_id="SS_eridani_empire",
@@ -467,6 +631,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "hydran_progress": SystemTile(
         tile_id="SS_hydran_progress",
@@ -476,6 +643,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "planta": SystemTile(
         tile_id="SS_planta",
@@ -485,6 +655,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "descendants_of_draco": SystemTile(
         tile_id="SS_descendants_of_draco",
@@ -494,6 +667,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "mechanema": SystemTile(
         tile_id="SS_mechanema",
@@ -503,6 +679,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "orion_hegemony": SystemTile(
         tile_id="SS_orion_hegemony",
@@ -512,6 +691,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "exiles": SystemTile(
         tile_id="SS_exiles",
@@ -521,6 +703,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
     "terran_directorate": SystemTile(
         tile_id="SS_terran_directorate",
@@ -530,6 +715,9 @@ STARTING_SECTOR_TILES: dict[str, SystemTile] = {
         wormholes=[0, 3],
         ancient_ships_count=0,
         has_discovery=False,
+        ring=-1,
+        printed_vp=0,
+        neutral_defender=None,
     ),
 }
 
@@ -542,6 +730,20 @@ ALL_TILES: dict[str, SystemTile] = {
     **{t.tile_id: t for t in STARTING_SECTOR_TILES.values()},
 }
 
+# Separate pools for use by map generator (setup_rules.py draws from these)
+INNER_RING_POOL: list[SystemTile] = INNER_RING_TILES
+OUTER_RING_POOL: list[SystemTile] = OUTER_RING_TILES
+
 
 def get_tile(tile_id: str) -> SystemTile:
     return ALL_TILES[tile_id]
+
+
+def list_inner_tiles() -> list[SystemTile]:
+    """Return all inner ring tile definitions."""
+    return list(INNER_RING_TILES)
+
+
+def list_outer_tiles() -> list[SystemTile]:
+    """Return all outer ring tile definitions."""
+    return list(OUTER_RING_TILES)

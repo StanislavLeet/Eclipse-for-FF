@@ -106,13 +106,13 @@ with email notifications. Private use among friends and family.
 - Create: `app/data/setup_rules.py`
 - Create: `tests/rules/test_static_game_data.py`
 
-- [ ] Normalize all sector definitions to a rules-accurate data format: sector ID, ring, wormholes, planets, discovery token presence, neutral defender type, printed VP, special flags
-- [ ] Add discovery tile data and reputation tile data as separate static catalogs with all gameplay-relevant effects
-- [ ] Add setup-time NPC blueprint data for Ancients, Guardians, and GCDS
-- [ ] Add setup helper data for player-count-dependent layouts, start-sector positions, guardian-sector rules, and optional Hyperlanes/Hyperportals inclusion
-- [ ] Validate all static catalogs for duplicate IDs, invalid references, and impossible setup combinations
-- [ ] Write tests: sector catalog completeness, discovery/reputation uniqueness, NPC blueprint validity, player-count setup constraints
-- [ ] Run test suite - must pass before task 6
+- [x] Normalize all sector definitions to a rules-accurate data format: sector ID, ring, wormholes, planets, discovery token presence, neutral defender type, printed VP, special flags
+- [x] Add discovery tile data and reputation tile data as separate static catalogs with all gameplay-relevant effects
+- [x] Add setup-time NPC blueprint data for Ancients, Guardians, and GCDS
+- [x] Add setup helper data for player-count-dependent layouts, start-sector positions, guardian-sector rules, and optional Hyperlanes/Hyperportals inclusion
+- [x] Validate all static catalogs for duplicate IDs, invalid references, and impossible setup combinations
+- [x] Write tests: sector catalog completeness, discovery/reputation uniqueness, NPC blueprint validity, player-count setup constraints
+- [x] Run test suite - must pass before task 6
 
 ### Task 6: Galaxy Setup & Map Generation
 
