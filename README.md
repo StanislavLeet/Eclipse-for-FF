@@ -87,6 +87,10 @@ The API is now at `http://localhost:8000` and the interactive docs at `http://lo
 |---|---|
 | `make run` | Start uvicorn dev server with auto-reload |
 | `make test` | Run full test suite (pytest) |
+| `make test-unit` | Run only unit-marked tests |
+| `make test-integration` | Run only integration-marked tests |
+| `make test-rules` | Run only rules-marked tests |
+| `make test-frontend` | Run only frontend-marked tests |
 | `make test-cov` | Run tests with coverage report |
 | `make lint` | Run ruff linter |
 | `make lint-fix` | Run ruff linter and auto-fix issues |
@@ -105,9 +109,28 @@ venv/bin/pytest
 # With coverage
 venv/bin/pytest --cov=app --cov-report=term-missing
 
+# By marker
+venv/bin/pytest -m unit -v
+venv/bin/pytest -m integration -v
+venv/bin/pytest -m rules -v
+venv/bin/pytest -m frontend -v
+
 # Single file
 venv/bin/pytest tests/test_games.py -v
 ```
+
+### Test marker categories
+
+Tests are tagged with markers for targeted runs:
+
+| Marker | When to use |
+|---|---|
+| `unit` | Pure Python logic; no DB or HTTP. Fastest to run. |
+| `integration` | Requires a DB session or HTTP client (SQLite in tests). |
+| `rules` | Asserts rules-accurate game behaviour. May use DB. |
+| `frontend` | Frontend/JS tests. |
+
+Apply markers in test files: `@pytest.mark.rules` etc.
 
 ### Lint
 

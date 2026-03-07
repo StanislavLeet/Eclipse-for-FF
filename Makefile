@@ -1,25 +1,37 @@
-.PHONY: run test migrate lint install dev-install
+.PHONY: run test test-unit test-integration test-rules test-frontend test-cov migrate lint install dev-install
 
 run:
 	uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 test:
-	pytest
+	venv/bin/pytest
+
+test-unit:
+	venv/bin/pytest -m unit -v
+
+test-integration:
+	venv/bin/pytest -m integration -v
+
+test-rules:
+	venv/bin/pytest -m rules -v
+
+test-frontend:
+	venv/bin/pytest -m frontend -v
 
 test-cov:
-	pytest --cov=app --cov-report=term-missing
+	venv/bin/pytest --cov=app --cov-report=term-missing
 
 migrate:
-	alembic upgrade head
+	venv/bin/alembic upgrade head
 
 migrate-down:
-	alembic downgrade -1
+	venv/bin/alembic downgrade -1
 
 lint:
-	ruff check .
+	venv/bin/ruff check .
 
 lint-fix:
-	ruff check --fix .
+	venv/bin/ruff check --fix .
 
 install:
 	pip install -r requirements.txt

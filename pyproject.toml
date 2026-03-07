@@ -1,6 +1,12 @@
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "unit: pure Python unit tests with no DB or HTTP",
+    "integration: tests that use a DB session or HTTP client",
+    "rules: tests that verify rules-accurate game logic",
+    "frontend: frontend/JS tests",
+]
 
 [tool.ruff]
 line-length = 100
