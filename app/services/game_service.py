@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.data.factions import FACTION_DATA, get_unavailable_factions
 from app.models.game import Game, GameStatus
 from app.models.game_action import GameAction
 from app.models.game_deletion import GameDeletionApproval, GameDeletionRequest, GameDeletionRequestStatus
@@ -132,6 +133,37 @@ async def select_species(
     return player
 
 
+async def select_faction(
+    db: AsyncSession, game: Game, user: User, faction_id: str
+) -> Player:
+    """Assign *faction_id* to the player, enforcing uniqueness and board-pair exclusion."""
+    if faction_id not in FACTION_DATA:
+        raise ValueError(f"Unknown faction '{faction_id}'")
+
+    player = await get_player_in_game(db, game.id, user.id)
+    if player is None:
+        raise ValueError("Not a player in this game")
+
+    players = await get_players_for_game(db, game.id)
+    chosen_ids = [p.faction_id for p in players if p.faction_id and p.id != player.id]
+    unavailable = get_unavailable_factions(chosen_ids)
+
+    if faction_id in unavailable:
+        pair = FACTION_DATA[faction_id].board_pair
+        if faction_id in chosen_ids:
+            raise ValueError(f"Faction '{faction_id}' is already taken")
+        # Blocked by board-pair exclusion
+        raise ValueError(
+            f"Faction '{faction_id}' is unavailable because its board partner "
+            f"'{pair}' has already been chosen"
+        )
+
+    player.faction_id = faction_id
+    await db.commit()
+    await db.refresh(player)
+    return player
+
+
 async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     if game.host_user_id != user.id:
         raise ValueError("Only the host can start the game")
@@ -140,9 +172,14 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     if len(players) < 2:
         raise ValueError("Need at least 2 players to start")
 
-    players_without_species = [p for p in players if p.species is None]
-    if players_without_species:
-        raise ValueError("All players must select a species before starting")
+    # Accept either the legacy species field or the new faction_id field so
+    # that existing tests using select_species continue to pass during the
+    # transition period (see CLAUDE.md pitfall #5, Task 4 notes).
+    players_without_faction = [
+        p for p in players if p.faction_id is None and p.species is None
+    ]
+    if players_without_faction:
+        raise ValueError("All players must select a faction before starting")
 
     game.status = GameStatus.active
     game.current_round = 1

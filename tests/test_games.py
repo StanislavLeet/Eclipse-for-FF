@@ -496,7 +496,7 @@ class TestStartGame:
 
         resp = await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(host_token))
         assert resp.status_code == 400
-        assert "species" in resp.json()["detail"].lower()
+        assert "faction" in resp.json()["detail"].lower()
 
 
 # ---- game deletion ----------------------------------------------------------

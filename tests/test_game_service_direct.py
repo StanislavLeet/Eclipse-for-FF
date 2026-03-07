@@ -310,7 +310,7 @@ class TestStartGameDirect:
         await select_species(db_session, game, host, Species.human)
         # joiner has no species
 
-        with pytest.raises(ValueError, match="[Ss]pecies"):
+        with pytest.raises(ValueError, match="[Ff]action"):
             await start_game(db_session, game, host)
 
     async def test_start_game_creates_map_tiles(self, db_session: AsyncSession):

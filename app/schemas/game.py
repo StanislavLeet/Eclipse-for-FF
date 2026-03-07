@@ -25,6 +25,7 @@ class PlayerResponse(BaseModel):
     user_id: int
     username: Optional[str] = None
     species: Optional[Species]
+    faction_id: Optional[str] = None
     turn_order: Optional[int]
     is_active_turn: bool
     vp_count: int
@@ -87,6 +88,35 @@ class SpeciesInfo(BaseModel):
     homeworld_slots: list[str]
     starting_ships: dict[str, int]
     special_ability: str
+
+
+class BlueprintDefaultInfo(BaseModel):
+    ship_type: str
+    components: list[str]
+
+
+class FactionInfo(BaseModel):
+    """Rules-accurate faction summary returned to the frontend during lobby setup."""
+
+    faction_id: str
+    name: str
+    faction_type: str
+    starting_sector_id: str
+    starting_money: int
+    starting_science: int
+    starting_materials: int
+    colony_ships: int
+    starting_technologies: list[str]
+    blueprint_defaults: list[BlueprintDefaultInfo]
+    faction_ability: str
+    faction_vp_bonus: str
+    board_pair: Optional[str]
+
+
+class SelectFaction(BaseModel):
+    """Request body for POST /games/{id}/select-faction."""
+
+    faction_id: str
 
 
 class SystemResponse(BaseModel):

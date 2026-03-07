@@ -88,13 +88,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/games.py`
 - Create: `tests/rules/test_faction_setup.py`
 
-- [ ] Replace the simplified species list with a rules-accurate faction roster including separate human factions and alien factions
-- [ ] Encode dual-sided board pairing/exclusion so selecting a human faction removes the paired alien faction from the available pool when applicable
-- [ ] Store exact faction metadata: starting sector ID, starting resources, colony ship count, starting technologies, blueprint defaults, faction abilities, faction end-game bonus
-- [ ] Update lobby APIs so faction selection validates uniqueness and rules-accurate availability
-- [ ] Return faction setup data to the frontend in a UI-friendly format without leaking hidden information
-- [ ] Write tests: unique faction enforcement, faction pair exclusion, faction metadata completeness, lobby ready-state validation
-- [ ] Run test suite - must pass before task 5
+- [x] Replace the simplified species list with a rules-accurate faction roster including separate human factions and alien factions
+- [x] Encode dual-sided board pairing/exclusion so selecting a human faction removes the paired alien faction from the available pool when applicable
+- [x] Store exact faction metadata: starting sector ID, starting resources, colony ship count, starting technologies, blueprint defaults, faction abilities, faction end-game bonus
+- [x] Update lobby APIs so faction selection validates uniqueness and rules-accurate availability
+- [x] Return faction setup data to the frontend in a UI-friendly format without leaking hidden information
+- [x] Write tests: unique faction enforcement, faction pair exclusion, faction metadata completeness, lobby ready-state validation
+- [x] Run test suite - must pass before task 5
 
 ### Task 5: Sector Data, Discovery Data, and Setup Catalogs
 

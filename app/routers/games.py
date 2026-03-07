@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.data.factions import get_unavailable_factions, list_factions
 from app.data.species import list_species
 from app.database import get_db
 from app.dependencies import get_current_user
@@ -11,6 +12,8 @@ from app.models.game import GameStatus
 from app.models.player import Species
 from app.models.user import User
 from app.schemas.game import (
+    BlueprintDefaultInfo,
+    FactionInfo,
     GameCreate,
     GameDeletionStatusResponse,
     GameResponse,
@@ -22,6 +25,7 @@ from app.schemas.game import (
     PlayerResponse,
     PlayerScoreResponse,
     ScoresResponse,
+    SelectFaction,
     SelectSpecies,
     ShipOnTileResponse,
     SpeciesInfo,
@@ -40,6 +44,7 @@ from app.services.game_service import (
     list_games_for_user,
     join_game,
     request_or_approve_game_deletion,
+    select_faction,
     select_species,
     start_game,
 )
@@ -126,6 +131,93 @@ async def get_species():
         )
         for s in list_species()
     ]
+
+
+@router.get("/factions", response_model=list[FactionInfo])
+async def get_factions():
+    """Return the complete rules-accurate faction catalog."""
+    return [
+        FactionInfo(
+            faction_id=f.faction_id,
+            name=f.name,
+            faction_type=f.faction_type,
+            starting_sector_id=f.starting_sector_id,
+            starting_money=f.starting_money,
+            starting_science=f.starting_science,
+            starting_materials=f.starting_materials,
+            colony_ships=f.colony_ships,
+            starting_technologies=f.starting_technologies,
+            blueprint_defaults=[
+                BlueprintDefaultInfo(ship_type=b.ship_type, components=b.components)
+                for b in f.blueprint_defaults
+            ],
+            faction_ability=f.faction_ability,
+            faction_vp_bonus=f.faction_vp_bonus,
+            board_pair=f.board_pair,
+        )
+        for f in list_factions()
+    ]
+
+
+@router.get("/{game_id}/available-factions", response_model=list[FactionInfo])
+async def get_available_factions(
+    game_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the factions still available for selection in this lobby game."""
+    game = await _get_game_or_404(db, game_id)
+    if game.status != GameStatus.lobby:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Faction selection is only available during the lobby phase",
+        )
+    players = await get_players_for_game(db, game.id)
+    chosen_ids = [p.faction_id for p in players if p.faction_id]
+    unavailable = get_unavailable_factions(chosen_ids)
+
+    available = [f for f in list_factions() if f.faction_id not in unavailable]
+    return [
+        FactionInfo(
+            faction_id=f.faction_id,
+            name=f.name,
+            faction_type=f.faction_type,
+            starting_sector_id=f.starting_sector_id,
+            starting_money=f.starting_money,
+            starting_science=f.starting_science,
+            starting_materials=f.starting_materials,
+            colony_ships=f.colony_ships,
+            starting_technologies=f.starting_technologies,
+            blueprint_defaults=[
+                BlueprintDefaultInfo(ship_type=b.ship_type, components=b.components)
+                for b in f.blueprint_defaults
+            ],
+            faction_ability=f.faction_ability,
+            faction_vp_bonus=f.faction_vp_bonus,
+            board_pair=f.board_pair,
+        )
+        for f in available
+    ]
+
+
+@router.post("/{game_id}/select-faction", response_model=PlayerResponse)
+async def select_player_faction(
+    game_id: int,
+    body: SelectFaction,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Assign a faction to the current player in this lobby game."""
+    game = await _get_game_or_404(db, game_id)
+    if game.status != GameStatus.lobby:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Game is not in lobby"
+        )
+    try:
+        player = await select_faction(db, game=game, user=current_user, faction_id=body.faction_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return player
 
 
 
