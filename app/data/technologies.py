@@ -1,17 +1,20 @@
 """Static definitions for all Eclipse: Second Dawn technology tiles.
 
-Technologies are organized into 6 categories:
-  Military   - Combat, armor, and weapons
+Technologies are organized into four categories matching the rules:
+  Military   - Combat, weapons, armor, targeting, and shields
   Grid       - Power sources and propulsion
   Nano       - Economy, population, and industry
-  Quantum    - Advanced weapons and targeting
-  Rare       - Rare-element special abilities
+  Rare       - Rare-element special abilities (separate market row)
   Ancient    - Obtained only from discovery tiles, cannot be researched
 
-Within each category:
+Within each standard category (Military, Grid, Nano):
   - Base cost is reduced by 1 for each technology you already own in that category
   - Some technologies have prerequisites (another tech in same category)
-  - Ancient techs have can_research=False; they are granted, not bought
+
+Rare technologies are in their own market row and do not receive
+same-category discounts (each rare tile is unique).
+
+Ancient techs have can_research=False; they are granted, not bought.
 """
 
 from __future__ import annotations
@@ -24,7 +27,6 @@ class TechCategory(str, enum.Enum):
     military = "military"
     grid = "grid"
     nano = "nano"
-    quantum = "quantum"
     rare = "rare"
     ancient = "ancient"
 
@@ -54,6 +56,7 @@ class Technology:
 
 
 # ── MILITARY TECHNOLOGIES ──────────────────────────────────────────────────────
+# Includes hull, shield, computer, cannon, and missile techs.
 
 _MILITARY_TECHS: list[Technology] = [
     Technology(
@@ -150,6 +153,102 @@ _MILITARY_TECHS: list[Technology] = [
             )
         ],
         flavor_text="Predictive algorithms anticipate enemy evasion.",
+    ),
+    # Cannon and missile weapons (formerly incorrect "quantum" category)
+    Technology(
+        tech_id="ion_cannon",
+        name="Ion Cannon",
+        category=TechCategory.military,
+        base_cost=2,
+        prerequisites=[],
+        effects=[
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "ion_cannon"},
+                description="Unlocks Ion Cannon component (2 damage)",
+            )
+        ],
+        flavor_text="Focused ion beams disrupt enemy hull integrity.",
+    ),
+    Technology(
+        tech_id="plasma_cannon",
+        name="Plasma Cannon",
+        category=TechCategory.military,
+        base_cost=6,
+        prerequisites=["ion_cannon"],
+        effects=[
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "plasma_cannon"},
+                description="Unlocks Plasma Cannon component (4 damage)",
+            )
+        ],
+        flavor_text="Superheated plasma tears through any shield.",
+    ),
+    Technology(
+        tech_id="antimatter_cannon",
+        name="Antimatter Cannon",
+        category=TechCategory.military,
+        base_cost=9,
+        prerequisites=["plasma_cannon"],
+        effects=[
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "antimatter_cannon"},
+                description="Unlocks Antimatter Cannon component (7 damage)",
+            )
+        ],
+        flavor_text="Antimatter annihilation delivers catastrophic damage.",
+    ),
+    Technology(
+        tech_id="flux_missile",
+        name="Flux Missile",
+        category=TechCategory.military,
+        base_cost=3,
+        prerequisites=[],
+        effects=[
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "flux_missile"},
+                description="Unlocks Flux Missile component (2 damage, fires before cannons)",
+            )
+        ],
+        flavor_text="Guided warheads strike before combat is joined.",
+    ),
+    Technology(
+        tech_id="plasma_missile",
+        name="Plasma Missile",
+        category=TechCategory.military,
+        base_cost=6,
+        prerequisites=["flux_missile"],
+        effects=[
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "plasma_missile"},
+                description="Unlocks Plasma Missile component (4 damage, fires before cannons)",
+            )
+        ],
+        flavor_text="Plasma-tipped warheads for devastating opening salvos.",
+    ),
+    Technology(
+        tech_id="positron_computer",
+        name="Positron Computer",
+        category=TechCategory.military,
+        base_cost=3,
+        prerequisites=[],
+        effects=[
+            TechEffect(
+                effect_type="stat_bonus",
+                params={"attribute": "computer", "amount": 2, "targets": "all"},
+                description="+2 computer on all ship blueprints",
+            ),
+            TechEffect(
+                effect_type="unlock",
+                params={"component": "positron_computer"},
+                description="Unlocks Positron Computer component for blueprints",
+            ),
+        ],
+        flavor_text="Antimatter-based processors with unparalleled targeting.",
     ),
 ]
 
@@ -320,8 +419,8 @@ _NANO_TECHS: list[Technology] = [
         effects=[
             TechEffect(
                 effect_type="unlock",
-                params={"component": "orbital_population"},
-                description="Unlocks orbital population cube type for colonization",
+                params={"component": "orbital_colonization"},
+                description="Allows colonization of any planet type using any population cube",
             )
         ],
         flavor_text="Space habitats allow colonization of any orbit.",
@@ -343,107 +442,9 @@ _NANO_TECHS: list[Technology] = [
     ),
 ]
 
-# ── QUANTUM TECHNOLOGIES ───────────────────────────────────────────────────────
-
-_QUANTUM_TECHS: list[Technology] = [
-    Technology(
-        tech_id="ion_cannon",
-        name="Ion Cannon",
-        category=TechCategory.quantum,
-        base_cost=2,
-        prerequisites=[],
-        effects=[
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "ion_cannon"},
-                description="Unlocks Ion Cannon component (2 damage)",
-            )
-        ],
-        flavor_text="Focused ion beams disrupt enemy hull integrity.",
-    ),
-    Technology(
-        tech_id="plasma_cannon",
-        name="Plasma Cannon",
-        category=TechCategory.quantum,
-        base_cost=6,
-        prerequisites=["ion_cannon"],
-        effects=[
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "plasma_cannon"},
-                description="Unlocks Plasma Cannon component (4 damage)",
-            )
-        ],
-        flavor_text="Superheated plasma tears through any shield.",
-    ),
-    Technology(
-        tech_id="antimatter_cannon",
-        name="Antimatter Cannon",
-        category=TechCategory.quantum,
-        base_cost=9,
-        prerequisites=["plasma_cannon"],
-        effects=[
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "antimatter_cannon"},
-                description="Unlocks Antimatter Cannon component (7 damage)",
-            )
-        ],
-        flavor_text="Antimatter annihilation delivers catastrophic damage.",
-    ),
-    Technology(
-        tech_id="flux_missile",
-        name="Flux Missile",
-        category=TechCategory.quantum,
-        base_cost=3,
-        prerequisites=[],
-        effects=[
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "flux_missile"},
-                description="Unlocks Flux Missile component (2 damage, fires before cannons)",
-            )
-        ],
-        flavor_text="Guided warheads strike before combat is joined.",
-    ),
-    Technology(
-        tech_id="plasma_missile",
-        name="Plasma Missile",
-        category=TechCategory.quantum,
-        base_cost=6,
-        prerequisites=["flux_missile"],
-        effects=[
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "plasma_missile"},
-                description="Unlocks Plasma Missile component (4 damage, fires before cannons)",
-            )
-        ],
-        flavor_text="Plasma-tipped warheads for devastating opening salvos.",
-    ),
-    Technology(
-        tech_id="positron_computer",
-        name="Positron Computer",
-        category=TechCategory.quantum,
-        base_cost=3,
-        prerequisites=[],
-        effects=[
-            TechEffect(
-                effect_type="stat_bonus",
-                params={"attribute": "computer", "amount": 2, "targets": "all"},
-                description="+2 computer on all ship blueprints",
-            ),
-            TechEffect(
-                effect_type="unlock",
-                params={"component": "positron_computer"},
-                description="Unlocks Positron Computer component for blueprints",
-            ),
-        ],
-        flavor_text="Antimatter-based processors with unparalleled targeting.",
-    ),
-]
-
 # ── RARE ELEMENT TECHNOLOGIES ──────────────────────────────────────────────────
+# Rare techs are in a separate market row and do not receive same-category
+# discounts — each is a unique powerful upgrade.
 
 _RARE_TECHS: list[Technology] = [
     Technology(
@@ -616,7 +617,6 @@ _ALL_TECHS: dict[str, Technology] = {
         _MILITARY_TECHS
         + _GRID_TECHS
         + _NANO_TECHS
-        + _QUANTUM_TECHS
         + _RARE_TECHS
         + _ANCIENT_TECHS
     )

@@ -31,3 +31,20 @@ class TechnologyDefinitionResponse(BaseModel):
     can_research: bool
     effects: list[dict[str, Any]]
     flavor_text: str
+
+
+class TechMarketEntryResponse(BaseModel):
+    tech_id: str
+    name: str
+    category: TechCategory
+    base_cost: int
+    market_row: str
+    is_available: bool
+    prerequisites: list[str]
+    effects: list[dict[str, Any]]
+    flavor_text: str
+
+
+class TechMarketResponse(BaseModel):
+    game_id: int
+    rows: dict[str, list[TechMarketEntryResponse]]

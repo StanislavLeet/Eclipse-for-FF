@@ -177,13 +177,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/research.py`
 - Create: `tests/rules/test_research.py`
 
-- [ ] Replace the incorrect technology taxonomy with rules-accurate categories: Military, Grid, Nano, plus separate Rare technologies
-- [ ] Implement setup-time technology market generation with standard rows and the separate rare technology row
-- [ ] Enforce research prerequisites, same-category discounts, and minimum final cost floors
-- [ ] Apply rules-critical technology effects in the engine, including movement/connectivity, colonization unlocks, population attacks, monolith/orbital placement, and extra build/research interactions
-- [ ] Return market state and player-owned technology state via API
-- [ ] Write tests: market setup, prerequisite enforcement, discount floor, duplicate ownership rejection, technology effect activation
-- [ ] Run test suite - must pass before task 10
+- [x] Replace the incorrect technology taxonomy with rules-accurate categories: Military, Grid, Nano, plus separate Rare technologies
+- [x] Implement setup-time technology market generation with standard rows and the separate rare technology row
+- [x] Enforce research prerequisites, same-category discounts, and minimum final cost floors
+- [x] Apply rules-critical technology effects in the engine, including movement/connectivity, colonization unlocks, population attacks, monolith/orbital placement, and extra build/research interactions
+- [x] Return market state and player-owned technology state via API
+- [x] Write tests: market setup, prerequisite enforcement, discount floor, duplicate ownership rejection, technology effect activation
+- [x] Run test suite - must pass before task 10
 
 ### Task 10: Ship Components, Blueprints, and NPC Ship Definitions
 

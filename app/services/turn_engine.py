@@ -269,6 +269,7 @@ async def submit_action(
             tech_id=payload["tech_id"],
             acquired_round=game.current_round,
             db=db,
+            game_id=game.id,
         )
 
     if action_type == ActionType.move:

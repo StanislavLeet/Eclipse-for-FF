@@ -1,11 +1,18 @@
 """Research service — validates and processes RESEARCH actions.
 
 Responsibilities:
+  - Initialize the per-game tech market at game start
   - Calculate the effective science cost of a technology after category discounts
-  - Validate prerequisites, duplicate acquisition, and science availability
-  - Record the acquisition in player_technologies
+  - Validate prerequisites, duplicate acquisition, market availability, and science
+  - Record the acquisition in player_technologies and mark the tile taken from market
   - Apply immediate tech effects (income bonuses, stat bonuses) to player state
   - Expose helpers used by the turn engine and the research router
+
+Technology market:
+  At game start, initialize_tech_market() populates the game_tech_market table with
+  one row per researchable technology.  When a player researches a tech the row is
+  marked is_available=False so no other player can take the same tile.
+  Rare techs occupy their own market row; standard rows are Military, Grid, Nano.
 """
 
 from sqlalchemy import select
@@ -15,12 +22,49 @@ from app.data.technologies import (
     TechCategory,
     Technology,
     get_technology,
+    list_researchable_technologies,
     list_technologies_by_category,
 )
+from app.models.game_tech_market import GameTechMarket
 from app.models.player_resources import PlayerResources
 from app.models.player_technology import PlayerTechnology
 from app.services.resource_service import get_player_resources
 
+
+# ---------------------------------------------------------------------------
+# Tech market management
+# ---------------------------------------------------------------------------
+
+async def initialize_tech_market(db: AsyncSession, game_id: int) -> None:
+    """Populate the technology market for a new game.
+
+    One GameTechMarket row is created per researchable technology.
+    Ancient techs (can_research=False) are excluded — they come from discovery.
+    """
+    for tech in list_researchable_technologies():
+        entry = GameTechMarket(
+            game_id=game_id,
+            tech_id=tech.tech_id,
+            is_available=True,
+            market_row=tech.category.value,
+        )
+        db.add(entry)
+    await db.flush()
+
+
+async def get_tech_market(game_id: int, db: AsyncSession) -> list[GameTechMarket]:
+    """Return all market entries for a game, ordered by row then tech_id."""
+    result = await db.execute(
+        select(GameTechMarket)
+        .where(GameTechMarket.game_id == game_id)
+        .order_by(GameTechMarket.market_row, GameTechMarket.tech_id)
+    )
+    return list(result.scalars().all())
+
+
+# ---------------------------------------------------------------------------
+# Player technology queries
+# ---------------------------------------------------------------------------
 
 async def get_player_technologies(
     player_id: int, db: AsyncSession
@@ -49,22 +93,42 @@ async def count_techs_in_category(
     return sum(1 for t in category_techs if t.tech_id in owned_ids)
 
 
+# ---------------------------------------------------------------------------
+# Cost calculation
+# ---------------------------------------------------------------------------
+
 def calculate_effective_cost(tech: Technology, owned_count_in_category: int) -> int:
     """Return the effective science cost after same-category discount.
 
     Each technology already owned in the same category reduces the cost by 1,
     down to a minimum of 0.
+
+    Rare technologies do not receive same-category discounts — pass
+    owned_count_in_category=0 for rare techs.
     """
     discounted = tech.base_cost - owned_count_in_category
     return max(0, discounted)
 
 
+# ---------------------------------------------------------------------------
+# Research validation
+# ---------------------------------------------------------------------------
+
 async def validate_research(
     player_id: int,
     tech_id: str,
     db: AsyncSession,
+    *,
+    game_id: int | None = None,
 ) -> tuple[Technology, int]:
     """Validate that a player can research the given technology.
+
+    Checks (in order):
+      1. Tech exists in the catalog
+      2. Tech is researchable (not ancient/discovery-only)
+      3. Player does not already own it
+      4. All prerequisites are met
+      5. Tech is available in this game's market (when game_id is provided)
 
     Returns (technology, effective_cost) on success.
     Raises ValueError with a descriptive message on failure.
@@ -99,27 +163,60 @@ async def validate_research(
                 f"Missing prerequisite '{prereq_name}' for technology '{tech.name}'"
             )
 
-    # Calculate discounted cost
-    owned_count = sum(1 for t_id in owned_ids if get_technology(t_id).category == tech.category)
+    # Check market availability when game_id is provided
+    if game_id is not None:
+        market_result = await db.execute(
+            select(GameTechMarket).where(
+                GameTechMarket.game_id == game_id,
+                GameTechMarket.tech_id == tech_id,
+            )
+        )
+        market_entry = market_result.scalar_one_or_none()
+        if market_entry is None:
+            raise ValueError(
+                f"Technology '{tech.name}' is not in the tech market for this game"
+            )
+        if not market_entry.is_available:
+            raise ValueError(
+                f"Technology '{tech.name}' has already been taken from the market"
+            )
+
+    # Calculate discounted cost (rare techs get no category discount)
+    if tech.category == TechCategory.rare:
+        owned_count = 0
+    else:
+        owned_count = sum(
+            1 for t_id in owned_ids
+            if get_technology(t_id).category == tech.category
+        )
     effective_cost = calculate_effective_cost(tech, owned_count)
 
     return tech, effective_cost
 
+
+# ---------------------------------------------------------------------------
+# Research execution
+# ---------------------------------------------------------------------------
 
 async def apply_research(
     player_id: int,
     tech_id: str,
     acquired_round: int,
     db: AsyncSession,
+    *,
+    game_id: int | None = None,
 ) -> PlayerTechnology:
     """Validate, deduct science cost, record acquisition, and apply tech effects.
 
+    Marks the tech as taken from the game's tech market when game_id is provided.
     The caller is responsible for verifying it is the player's turn and that
     the RESEARCH action is legal in the current game phase.
 
     Returns the new PlayerTechnology record.
     """
-    tech, effective_cost = await validate_research(player_id, tech_id, db)
+    tech, effective_cost = await validate_research(
+        player_id, tech_id, db, game_id=game_id
+    )
 
     # Deduct science cost
     resources: PlayerResources | None = await get_player_resources(player_id, db)
@@ -144,6 +241,19 @@ async def apply_research(
 
     # Apply immediate tech effects
     await _apply_tech_effects(tech, resources, db)
+
+    # Mark the tile as taken from the market
+    if game_id is not None:
+        market_result = await db.execute(
+            select(GameTechMarket).where(
+                GameTechMarket.game_id == game_id,
+                GameTechMarket.tech_id == tech_id,
+            )
+        )
+        market_entry = market_result.scalar_one_or_none()
+        if market_entry is not None:
+            market_entry.is_available = False
+            await db.flush()
 
     return record
 
@@ -177,6 +287,10 @@ async def _apply_tech_effects(
     await db.flush()
 
 
+# ---------------------------------------------------------------------------
+# Grant technology (discovery tiles / faction abilities)
+# ---------------------------------------------------------------------------
+
 async def grant_technology(
     player_id: int,
     tech_id: str,
@@ -187,6 +301,7 @@ async def grant_technology(
 
     Used for discovery tiles and species special abilities.
     Validates the tech exists and the player doesn't already own it.
+    Does NOT check the market — ancient/discovery techs bypass the market.
     """
     try:
         tech = get_technology(tech_id)

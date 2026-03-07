@@ -14,6 +14,7 @@ from app.models.player import Player, Species
 from app.models.user import User
 from app.services.exploration_service import initialize_discovery_deck
 from app.services.map_generator import generate_map
+from app.services.research_service import initialize_tech_market
 from app.services.resource_service import create_player_resources
 from app.services.turn_engine import initialize_turn_state
 from app.services.ship_service import initialize_blueprints, place_starting_ships
@@ -199,6 +200,9 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     for player in players:
         await initialize_blueprints(player, db)
         await place_starting_ships(player, game.id, db)
+
+    # Initialize the technology market (all researchable techs available)
+    await initialize_tech_market(db, game.id)
 
     # Initialize the discovery tile deck (shuffled)
     await initialize_discovery_deck(db, game.id)

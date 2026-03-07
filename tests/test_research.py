@@ -143,11 +143,13 @@ class TestTechnologyDefinitions:
         assert "advanced_mining" in ids
         assert "quantum_grid" in ids
 
-    def test_quantum_techs_exist(self):
-        q = list_technologies_by_category(TechCategory.quantum)
-        ids = {t.tech_id for t in q}
+    def test_weapon_techs_in_military(self):
+        """Cannon and missile techs are in the military category (not quantum)."""
+        mil = list_technologies_by_category(TechCategory.military)
+        ids = {t.tech_id for t in mil}
         assert "ion_cannon" in ids
         assert "flux_missile" in ids
+        assert "plasma_cannon" in ids
 
     def test_rare_techs_exist(self):
         rare = list_technologies_by_category(TechCategory.rare)
@@ -172,7 +174,7 @@ class TestTechnologyDefinitions:
     def test_get_technology_by_id(self):
         tech = get_technology("ion_cannon")
         assert tech.name == "Ion Cannon"
-        assert tech.category == TechCategory.quantum
+        assert tech.category == TechCategory.military
         assert tech.base_cost == 2
 
     def test_get_technology_unknown_raises(self):
@@ -249,7 +251,7 @@ class TestCostCalculation:
         db_session.add(player)
         await db_session.flush()
 
-        count = await count_techs_in_category(player.id, TechCategory.quantum, db_session)
+        count = await count_techs_in_category(player.id, TechCategory.military, db_session)
         assert count == 0
 
     async def test_count_techs_in_category_after_grants(self, db_session: AsyncSession):
@@ -292,7 +294,7 @@ class TestCostCalculation:
         await grant_technology(player.id, "ion_cannon", 1, db_session)
         await grant_technology(player.id, "flux_missile", 1, db_session)
 
-        count = await count_techs_in_category(player.id, TechCategory.quantum, db_session)
+        count = await count_techs_in_category(player.id, TechCategory.military, db_session)
         assert count == 2
 
 
@@ -626,7 +628,7 @@ class TestTechnologiesEndpoint:
         assert len(techs) == 1
         assert techs[0]["tech_id"] == "ion_cannon"
         assert techs[0]["tech_name"] == "Ion Cannon"
-        assert techs[0]["category"] == "quantum"
+        assert techs[0]["category"] == "military"
         assert techs[0]["acquired_round"] == 1
 
     async def test_technologies_endpoint_requires_auth(self, db_client: AsyncClient):
