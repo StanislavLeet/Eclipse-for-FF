@@ -111,8 +111,7 @@ class TestGameModel:
         result = await db_session.execute(select(Game).where(Game.current_phase.isnot(None)))
         games = result.scalars().all()
         phases = {g.current_phase for g in games}
-        assert GamePhase.strategy in phases
-        assert GamePhase.activation in phases
+        assert GamePhase.action in phases
         assert GamePhase.combat in phases
         assert GamePhase.upkeep in phases
 

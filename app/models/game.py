@@ -1,23 +1,10 @@
-import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, JSON, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
-
-
-class GameStatus(str, enum.Enum):
-    lobby = "lobby"
-    active = "active"
-    finished = "finished"
-
-
-class GamePhase(str, enum.Enum):
-    strategy = "strategy"
-    activation = "activation"
-    combat = "combat"
-    upkeep = "upkeep"
+from app.models.enums import GamePhase, GameStatus, MapSize  # noqa: F401 (re-exported)
 
 
 class Game(Base):
@@ -33,6 +20,10 @@ class Game(Base):
         Enum(GamePhase), nullable=True, default=None
     )
     max_players: Mapped[int] = mapped_column(Integer, nullable=False, default=4)
+    map_size: Mapped[MapSize | None] = mapped_column(
+        Enum(MapSize), nullable=True, default=None
+    )
+    rules_modules: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
     host_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"), nullable=True, default=None
     )

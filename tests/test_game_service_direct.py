@@ -284,7 +284,7 @@ class TestStartGameDirect:
         started = await start_game(db_session, game, host)
         assert started.status == GameStatus.active
         assert started.current_round == 1
-        assert started.current_phase == GamePhase.activation
+        assert started.current_phase == GamePhase.action
 
     async def test_start_game_non_host_raises(self, db_session: AsyncSession):
         game, host, joiner, player_a, player_b = await _make_game_with_two_players(
@@ -463,7 +463,7 @@ class TestTurnEngineDirect:
             status=GameStatus.active,
             max_players=2,
             current_round=1,
-            current_phase=GamePhase.activation,
+            current_phase=GamePhase.action,
             host_user_id=user.id,
         )
         db_session.add(game)

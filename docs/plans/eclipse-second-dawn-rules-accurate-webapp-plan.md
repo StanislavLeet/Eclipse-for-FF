@@ -53,13 +53,13 @@ with email notifications. Private use among friends and family.
 - Create: `app/models/enums.py`
 - Create: `alembic/versions/00x_rules_normalization.py`
 
-- [ ] Normalize game-level enums and persistence for `status`, `phase`, `map_size`, `player_count`, and `rules_modules`
-- [ ] Replace incorrect player fields such as simplified `species` assumptions with a rules-accurate `faction_id` model
-- [ ] Add persistence fields for `passed`, `action_token_state`, `traitor_token`, `eliminated`, and final score breakdown storage
-- [ ] Add persistent support for optional rules modules (for example Hyperlanes/Hyperportals if enabled)
-- [ ] Ensure migrations preserve existing data where possible or provide a clean reset migration path for local/private deployment
-- [ ] Write model tests: enum persistence, migration coverage, player/game relationship integrity, nullable/non-nullable rules validation
-- [ ] Run test suite - must pass before task 3
+- [x] Normalize game-level enums and persistence for `status`, `phase`, `map_size`, `player_count`, and `rules_modules`
+- [x] Replace incorrect player fields such as simplified `species` assumptions with a rules-accurate `faction_id` model
+- [x] Add persistence fields for `passed`, `action_token_state`, `traitor_token`, `eliminated`, and final score breakdown storage
+- [x] Add persistent support for optional rules modules (for example Hyperlanes/Hyperportals if enabled)
+- [x] Ensure migrations preserve existing data where possible or provide a clean reset migration path for local/private deployment
+- [x] Write model tests: enum persistence, migration coverage, player/game relationship integrity, nullable/non-nullable rules validation
+- [x] Run test suite - must pass before task 3
 
 ### Task 3: Authentication, Sessions, and Lobby Access Control
 

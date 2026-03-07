@@ -152,7 +152,7 @@ class TestFullGameSetup:
         assert start.status_code == 200
         data = start.json()
         assert data["status"] == "active"
-        assert data["current_phase"] == "activation"
+        assert data["current_phase"] == "action"
         assert data["current_round"] == 1
 
     async def test_duplicate_non_human_species_rejected(self, db_client: AsyncClient):
@@ -290,7 +290,7 @@ class TestFullTurnCycle:
         g2 = await db_client.get(f"/games/{game_id}", headers=auth(tokens[0]))
         data = g2.json()
         assert data["current_round"] == 2
-        assert data["current_phase"] == "activation"
+        assert data["current_phase"] == "action"
 
     async def test_upgrade_action_then_pass(self, db_client: AsyncClient):
         """Player 0 does an UPGRADE action, player 1 passes, then player 0 passes."""

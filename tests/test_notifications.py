@@ -93,7 +93,7 @@ class TestGameStatusEndpoint:
         assert data["name"] == "Notif Test Game"
         assert data["status"] == "active"
         assert data["current_round"] == 1
-        assert data["current_phase"] == "activation"
+        assert data["current_phase"] == "action"
         assert data["active_player_id"] is not None
 
     async def test_status_active_player_matches_game_state(self, db_client: AsyncClient):

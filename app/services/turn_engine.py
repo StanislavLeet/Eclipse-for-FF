@@ -48,7 +48,7 @@ async def initialize_turn_state(db: AsyncSession, game: Game) -> None:
     if sorted_players:
         sorted_players[0].is_active_turn = True
 
-    game.current_phase = GamePhase.activation
+    game.current_phase = GamePhase.action
 
 
 def validate_action(
@@ -57,7 +57,7 @@ def validate_action(
     """Raise ValueError if the action is not legal given the current game state."""
     if game.status != GameStatus.active:
         raise ValueError("Game is not active")
-    if game.current_phase != GamePhase.activation:
+    if game.current_phase != GamePhase.action:
         raise ValueError(f"Actions can only be submitted during the activation phase, current phase: {game.current_phase}")
     if not player.is_active_turn:
         raise ValueError("It is not your turn")
@@ -218,7 +218,7 @@ async def _transition_phase(
     db: AsyncSession, game: Game, players: list[Player]
 ) -> None:
     """Advance the game to the next phase."""
-    if game.current_phase == GamePhase.activation:
+    if game.current_phase == GamePhase.action:
         game.current_phase = GamePhase.combat
     elif game.current_phase == GamePhase.combat:
         from app.services.combat_service import resolve_combat_for_game
@@ -241,7 +241,7 @@ async def _transition_phase(
             await finalize_game(db, game)
             return
 
-        game.current_phase = GamePhase.activation
+        game.current_phase = GamePhase.action
 
         # Reset all players for the new round
         for p in players:
@@ -259,8 +259,8 @@ async def advance_phase(db: AsyncSession, game: Game) -> Game:
     """Manually advance the game phase (used for combat/upkeep phases that have no actions)."""
     if game.status != GameStatus.active:
         raise ValueError("Game is not active")
-    if game.current_phase == GamePhase.activation:
-        raise ValueError("Activation phase ends when all players pass")
+    if game.current_phase == GamePhase.action:
+        raise ValueError("Action phase ends when all players pass")
 
     result = await db.execute(select(Player).where(Player.game_id == game.id))
     players = list(result.scalars().all())

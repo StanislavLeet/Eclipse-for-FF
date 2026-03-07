@@ -60,7 +60,7 @@ async def _make_game_and_player(
         status=GameStatus.active,
         max_players=2,
         current_round=1,
-        current_phase=GamePhase.activation,
+        current_phase=GamePhase.action,
         host_user_id=user.id,
     )
     db.add(game)

@@ -215,7 +215,7 @@ class TestPassAndPhaseTransition:
         game_resp = await db_client.get(f"/games/{game_id}", headers=auth_headers(tokens[0]))
         data = game_resp.json()
         assert data["current_round"] == 2
-        assert data["current_phase"] == "activation"
+        assert data["current_phase"] == "action"
 
     async def test_player_cannot_act_after_passing(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(db_client, num_players=2)
@@ -278,7 +278,7 @@ class TestPassAndPhaseTransition:
             headers=auth_headers(tokens[0]),
         )
         assert resp.status_code == 400
-        assert "activation" in resp.json()["detail"].lower()
+        assert "action" in resp.json()["detail"].lower()
 
 
 # ---- action history ---------------------------------------------------------
