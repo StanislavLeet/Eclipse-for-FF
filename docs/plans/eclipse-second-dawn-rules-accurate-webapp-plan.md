@@ -71,12 +71,12 @@ with email notifications. Private use among friends and family.
 - Modify: `app/main.py`
 - Modify: `tests/test_auth.py`
 
-- [ ] Keep registration/login flow working while tightening access control around lobby/game ownership and participant-only game access
-- [ ] Ensure invite acceptance creates a lobby participant but does not assign faction data until faction selection
-- [ ] Add authorization guards so only host can start game, only participants can inspect private game state, and only active players can submit actions
-- [ ] Add session lifecycle coverage for logout / token invalidation across protected routes
-- [ ] Write tests: register, login, logout, private game access denial, host-only start, non-participant action rejection
-- [ ] Run test suite - must pass before task 4
+- [x] Keep registration/login flow working while tightening access control around lobby/game ownership and participant-only game access
+- [x] Ensure invite acceptance creates a lobby participant but does not assign faction data until faction selection
+- [x] Add authorization guards so only host can start game, only participants can inspect private game state, and only active players can submit actions
+- [x] Add session lifecycle coverage for logout / token invalidation across protected routes
+- [x] Write tests: register, login, logout, private game access denial, host-only start, non-participant action rejection
+- [x] Run test suite - must pass before task 4
 
 ### Task 4: Faction Roster & Lobby Setup
 

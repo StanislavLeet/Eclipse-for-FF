@@ -457,7 +457,7 @@ class TestStartGame:
         )
 
         resp = await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(p2_token))
-        assert resp.status_code == 400
+        assert resp.status_code == 403
         assert "host" in resp.json()["detail"].lower()
 
     async def test_start_game_not_enough_players(self, db_client: AsyncClient):

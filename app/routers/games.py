@@ -160,6 +160,14 @@ async def get_game_info(
     current_user: User = Depends(get_current_user),
 ):
     game = await _get_game_or_404(db, game_id)
+    # Active and finished games are private: only participants may inspect them
+    if game.status != GameStatus.lobby:
+        participant = await get_player_in_game(db, game_id, current_user.id)
+        if participant is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only game participants can view this game",
+            )
     players = await get_players_for_game(db, game.id)
     return await _game_response_for_user(db, game, players, current_user.id)
 
@@ -243,6 +251,8 @@ async def start_game_endpoint(
     game = await _get_game_or_404(db, game_id)
     if game.status != GameStatus.lobby:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Game is already started")
+    if game.host_user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can start the game")
     try:
         game = await start_game(db, game=game, user=current_user)
     except ValueError as e:
@@ -305,6 +315,14 @@ async def get_game_status(
 ):
     """Return a lightweight game status summary for polling."""
     game = await _get_game_or_404(db, game_id)
+    # Active and finished games are private
+    if game.status != GameStatus.lobby:
+        participant = await get_player_in_game(db, game_id, current_user.id)
+        if participant is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only game participants can view this game",
+            )
     players = await get_players_for_game(db, game.id)
     active_player = next((p for p in players if p.is_active_turn), None)
     return GameStatusResponse(
