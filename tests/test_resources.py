@@ -187,9 +187,13 @@ class TestStartingResources:
 
         data = await get_resources(db_client, game_id, host_player["id"], tokens[0])
         cubes = data["population_cubes"]
-        assert cubes["orbital"] == 5
-        assert cubes["advanced"] == 5
-        assert cubes["gauss"] == 5
+        # Rules-accurate cube types: money/science/materials (not orbital/advanced/gauss)
+        assert "money" in cubes
+        assert "science" in cubes
+        assert "materials" in cubes
+        assert "orbital" not in cubes
+        assert "advanced" not in cubes
+        assert "gauss" not in cubes
 
 
 # ---------------------------------------------------------------------------
@@ -434,7 +438,7 @@ class TestBuildCost:
         db_session.add(resources)
         await db_session.flush()
 
-        with pytest.raises(ValueError, match="Insufficient materials"):
+        with pytest.raises(ValueError, match="Insufficient resources"):
             await validate_and_deduct_build_cost(player.id, "interceptor", db_session)
 
     async def test_build_via_api_fails_with_no_materials(self, db_client: AsyncClient):
@@ -556,7 +560,7 @@ class TestResearchCost:
         db_session.add(resources)
         await db_session.flush()
 
-        with pytest.raises(ValueError, match="Insufficient science"):
+        with pytest.raises(ValueError, match="Insufficient resources"):
             await validate_and_deduct_research_cost(player.id, 5, db_session)
 
     async def test_research_with_science_cost_in_payload(self, db_client: AsyncClient):

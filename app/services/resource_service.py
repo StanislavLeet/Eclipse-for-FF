@@ -1,10 +1,25 @@
-"""Resource management service for player economies in Eclipse: Second Dawn."""
+"""Resource management service for player economies in Eclipse: Second Dawn.
+
+Economy model
+-------------
+Each player has:
+  money / science / materials   – the three resource currencies
+  population_cubes              – supply of cubes keyed by resource type
+                                  ("money", "science", "materials")
+  colony_ships                  – token count for colonization actions
+  influence_discs_total/used    – disc tracking for the action cost system
+  tradespheres                  – each adds 1 money per upkeep round
+
+Starting economy is allocated from faction data (faction_id → FACTION_DATA)
+when available, falling back to the legacy species data for backward
+compatibility with tests and APIs that still use the species flow.
+"""
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.data.species import get_species
 from app.models.player import Player
+from app.models.player_economy import PlayerEconomy
 from app.models.player_resources import PlayerResources
 
 # Material cost to build each ship type (standard Eclipse rules)
@@ -16,17 +31,77 @@ BUILD_COSTS: dict[str, int] = {
     "colony_ship": 2,
 }
 
+# Default starting population cube supply per resource type
+_DEFAULT_POPULATION_CUBES: dict[str, int] = {"money": 3, "science": 3, "materials": 3}
+
+# Default colony ship count when neither faction_id nor species supplies the value
+_DEFAULT_COLONY_SHIPS: int = 3
+
+
+# ---------------------------------------------------------------------------
+# Starting economy helpers
+# ---------------------------------------------------------------------------
+
+def _starting_economy_from_faction(faction_id: str) -> dict:
+    """Return starting resource values from the rules-accurate faction roster."""
+    from app.data.factions import FACTION_DATA
+
+    faction = FACTION_DATA.get(faction_id)
+    if faction is None:
+        return {}
+    return {
+        "money": faction.starting_money,
+        "science": faction.starting_science,
+        "materials": faction.starting_materials,
+        "colony_ships": faction.colony_ships,
+    }
+
+
+def _starting_economy_from_species(species) -> dict:
+    """Return starting resource values from the legacy species catalog."""
+    if species is None:
+        return {}
+    try:
+        from app.data.species import get_species
+        species_data = get_species(species)
+        return {
+            "money": species_data.starting_money,
+            "science": species_data.starting_science,
+            "materials": species_data.starting_materials,
+            "colony_ships": _DEFAULT_COLONY_SHIPS,
+        }
+    except (KeyError, Exception):
+        return {}
+
+
+# ---------------------------------------------------------------------------
+# Resource record lifecycle
+# ---------------------------------------------------------------------------
 
 async def create_player_resources(player: Player, db: AsyncSession) -> PlayerResources:
-    """Create and persist starting resources for a player based on their species."""
-    species_data = get_species(player.species)
+    """Create and persist starting resources for a player.
+
+    Resolves starting values in this priority order:
+    1. faction_id  → FACTION_DATA (rules-accurate)
+    2. species     → SPECIES_DATA (legacy fallback)
+    3. hardcoded defaults
+    """
+    economy: dict = {}
+
+    if player.faction_id:
+        economy = _starting_economy_from_faction(player.faction_id)
+
+    if not economy and player.species is not None:
+        economy = _starting_economy_from_species(player.species)
+
     resources = PlayerResources(
         player_id=player.id,
-        money=species_data.starting_money,
-        science=species_data.starting_science,
-        materials=species_data.starting_materials,
-        population_cubes={"orbital": 5, "advanced": 5, "gauss": 5},
+        money=economy.get("money", 3),
+        science=economy.get("science", 3),
+        materials=economy.get("materials", 3),
+        population_cubes=dict(_DEFAULT_POPULATION_CUBES),
         tradespheres=0,
+        colony_ships=economy.get("colony_ships", _DEFAULT_COLONY_SHIPS),
         influence_discs_total=11,
         influence_discs_used=0,
     )
@@ -43,9 +118,49 @@ async def get_player_resources(player_id: int, db: AsyncSession) -> PlayerResour
     return result.scalar_one_or_none()
 
 
+# ---------------------------------------------------------------------------
+# Atomic spend / validation helpers
+# ---------------------------------------------------------------------------
+
+async def spend_resources(
+    player_id: int,
+    db: AsyncSession,
+    *,
+    money: int = 0,
+    science: int = 0,
+    materials: int = 0,
+) -> None:
+    """Atomically validate and deduct one or more resource types.
+
+    Raises ValueError if the player cannot afford any of the requested amounts.
+    All checks are performed before any deduction so the state is never
+    partially mutated on failure.
+    """
+    resources = await get_player_resources(player_id, db)
+    if resources is None:
+        raise ValueError("Player has no resources record")
+
+    errors: list[str] = []
+    if resources.money < money:
+        errors.append(f"money: need {money}, have {resources.money}")
+    if resources.science < science:
+        errors.append(f"science: need {science}, have {resources.science}")
+    if resources.materials < materials:
+        errors.append(f"materials: need {materials}, have {resources.materials}")
+    if errors:
+        raise ValueError(f"Insufficient resources — {'; '.join(errors)}")
+
+    resources.money -= money
+    resources.science -= science
+    resources.materials -= materials
+    await db.flush()
+
+
 async def use_influence_disc(player_id: int, db: AsyncSession) -> None:
     """Place one influence disc on the board when a player takes an action.
 
+    Kept for backward compatibility.  New code should call
+    turn_engine._deduct_influence_discs with the escalating cost instead.
     Raises ValueError if the player has no discs remaining.
     """
     resources = await get_player_resources(player_id, db)
@@ -68,33 +183,65 @@ async def validate_and_deduct_build_cost(
     cost = BUILD_COSTS.get(ship_key)
     if cost is None:
         raise ValueError(f"Unknown ship type: '{ship_type}'")
-
-    resources = await get_player_resources(player_id, db)
-    if resources is None:
-        raise ValueError("Player has no resources record")
-    if resources.materials < cost:
-        raise ValueError(
-            f"Insufficient materials to build {ship_type}: "
-            f"need {cost}, have {resources.materials}"
-        )
-    resources.materials -= cost
-    await db.flush()
+    await spend_resources(player_id, db, materials=cost)
 
 
 async def validate_and_deduct_research_cost(
     player_id: int, science_cost: int, db: AsyncSession
 ) -> None:
     """Validate the player has enough science and deduct the research cost."""
+    await spend_resources(player_id, db, science=science_cost)
+
+
+# ---------------------------------------------------------------------------
+# Economy breakdown
+# ---------------------------------------------------------------------------
+
+async def get_player_economy(player_id: int, db: AsyncSession) -> PlayerEconomy | None:
+    """Compute and return a complete economy breakdown for the player.
+
+    Aggregates PlayerResources with projected colony income and influence
+    upkeep cost so the frontend can display the player's full financial state.
+    """
+    from app.services.colony_service import (
+        calculate_colony_income,
+        count_colony_discs_for_player,
+    )
+
     resources = await get_player_resources(player_id, db)
     if resources is None:
-        raise ValueError("Player has no resources record")
-    if resources.science < science_cost:
-        raise ValueError(
-            f"Insufficient science: need {science_cost}, have {resources.science}"
-        )
-    resources.science -= science_cost
-    await db.flush()
+        return None
 
+    projected_income = await calculate_colony_income(db, player_id)
+    # Tradespheres each contribute 1 money per upkeep
+    projected_income["money"] += resources.tradespheres
+
+    owned_hexes = await count_colony_discs_for_player(db, player_id)
+    influence_upkeep = owned_hexes
+    net_money = projected_income["money"] - influence_upkeep
+
+    remaining = resources.influence_discs_total - resources.influence_discs_used
+
+    return PlayerEconomy(
+        player_id=player_id,
+        money=resources.money,
+        science=resources.science,
+        materials=resources.materials,
+        colony_ships=resources.colony_ships,
+        influence_discs_total=resources.influence_discs_total,
+        influence_discs_used=resources.influence_discs_used,
+        influence_discs_remaining=remaining,
+        population_cubes=dict(resources.population_cubes),
+        projected_income=projected_income,
+        influence_upkeep=influence_upkeep,
+        net_money_next_upkeep=net_money,
+        tradespheres=resources.tradespheres,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Upkeep
+# ---------------------------------------------------------------------------
 
 async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     """Apply upkeep for a single player.

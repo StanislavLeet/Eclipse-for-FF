@@ -80,8 +80,9 @@ async def _make_game_and_player(
         money=10,
         science=10,
         materials=10,
-        population_cubes={"orbital": 5, "advanced": 5, "gauss": 5},
+        population_cubes={"money": 5, "science": 5, "materials": 5},
         tradespheres=0,
+        colony_ships=3,
         influence_discs_total=11,
         influence_discs_used=0,
     )
@@ -144,9 +145,10 @@ async def _add_colony_ship(
 # ---------------------------------------------------------------------------
 
 def test_cube_type_mapping():
-    assert CUBE_TYPE_FOR_PLANET["money"] == "orbital"
-    assert CUBE_TYPE_FOR_PLANET["science"] == "advanced"
-    assert CUBE_TYPE_FOR_PLANET["materials"] == "gauss"
+    # Cube types now match planet resource types directly (identity mapping)
+    assert CUBE_TYPE_FOR_PLANET["money"] == "money"
+    assert CUBE_TYPE_FOR_PLANET["science"] == "science"
+    assert CUBE_TYPE_FOR_PLANET["materials"] == "materials"
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +165,7 @@ async def test_colonize_success_money_planet(db_session: AsyncSession):
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
-    assert result["cube_type"] == "orbital"
+    assert result["cube_type"] == "money"
     assert result["planet_type"] == "money"
     assert result["colony_ship_consumed"] is True
 
@@ -173,7 +175,7 @@ async def test_colonize_success_money_planet(db_session: AsyncSession):
     )
     populations = list(pop_result.scalars().all())
     assert len(populations) == 1
-    assert populations[0].population_type == "orbital"
+    assert populations[0].population_type == "money"
     assert populations[0].owner_player_id == player.id
     assert populations[0].planet_slot == 0
 
@@ -187,7 +189,7 @@ async def test_colonize_success_science_planet(db_session: AsyncSession):
     await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
-    assert result["cube_type"] == "advanced"
+    assert result["cube_type"] == "science"
 
 
 async def test_colonize_success_materials_planet(db_session: AsyncSession):
@@ -199,7 +201,7 @@ async def test_colonize_success_materials_planet(db_session: AsyncSession):
     await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
-    assert result["cube_type"] == "gauss"
+    assert result["cube_type"] == "materials"
 
 
 async def test_colonize_consumes_colony_ship(db_session: AsyncSession):
@@ -226,17 +228,17 @@ async def test_colonize_deducts_cube_from_supply(db_session: AsyncSession):
     )
     await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
-    # Before: 5 orbital cubes
+    # Before: 5 money cubes
     res_result = await db_session.execute(
         select(PlayerResources).where(PlayerResources.player_id == player.id)
     )
     resources = res_result.scalar_one()
-    assert resources.population_cubes["orbital"] == 5
+    assert resources.population_cubes["money"] == 5
 
     await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
     await db_session.refresh(resources)
-    assert resources.population_cubes["orbital"] == 4
+    assert resources.population_cubes["money"] == 4
 
 
 async def test_colonize_rejects_no_colony_ship(db_session: AsyncSession):
@@ -409,7 +411,7 @@ async def test_population_growth_success(db_session: AsyncSession):
 
     result = await execute_population_growth(db_session, game.id, player.id, hex_tile.id, 0)
 
-    assert result["cube_type"] == "advanced"
+    assert result["cube_type"] == "science"
     assert result["colony_ship_consumed"] is False
 
     pop_result = await db_session.execute(
@@ -417,7 +419,7 @@ async def test_population_growth_success(db_session: AsyncSession):
     )
     populations = list(pop_result.scalars().all())
     assert len(populations) == 1
-    assert populations[0].population_type == "advanced"
+    assert populations[0].population_type == "science"
 
 
 async def test_population_growth_rejects_unowned_hex(db_session: AsyncSession):
@@ -533,11 +535,11 @@ async def test_remove_population_from_hex_returns_cubes(db_session: AsyncSession
     )
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=0,
-        population_type="orbital", owner_player_id=player.id
+        population_type="money", owner_player_id=player.id
     ))
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=1,
-        population_type="advanced", owner_player_id=player.id
+        population_type="science", owner_player_id=player.id
     ))
     await db_session.flush()
 
@@ -549,8 +551,8 @@ async def test_remove_population_from_hex_returns_cubes(db_session: AsyncSession
         select(PlayerResources).where(PlayerResources.player_id == player.id)
     )
     resources = res_result.scalar_one()
-    assert resources.population_cubes["orbital"] == 6  # 5 + 1 returned
-    assert resources.population_cubes["advanced"] == 6  # 5 + 1 returned
+    assert resources.population_cubes["money"] == 6  # 5 + 1 returned
+    assert resources.population_cubes["science"] == 6  # 5 + 1 returned
 
     # DB rows deleted
     pop_result = await db_session.execute(

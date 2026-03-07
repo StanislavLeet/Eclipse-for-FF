@@ -159,14 +159,14 @@ with email notifications. Private use among friends and family.
 - Modify: `app/services/turn_engine.py`
 - Create: `tests/rules/test_economy.py`
 
-- [ ] Replace abstract resource structures with a rules-accurate economy model: materials, science, money, influence discs, colony ships, population tracks, graveyard/storage
-- [ ] Remove invalid concepts such as base population types `orbital`, `advanced`, `Gauss` from the core resource model
-- [ ] Implement faction starting economy allocation at game start
-- [ ] Implement upkeep calculations from occupied population slots, influence upkeep, colony ship refresh, and bankruptcy/forced loss handling if applicable
-- [ ] Add service methods for spending validation and atomic resource mutation during actions
-- [ ] Expose a player economy endpoint that returns a complete and frontend-usable breakdown
-- [ ] Write tests: starting economy setup, spend validation, upkeep calculation, colony ship refresh, graveyard handling
-- [ ] Run test suite - must pass before task 9
+- [x] Replace abstract resource structures with a rules-accurate economy model: materials, science, money, influence discs, colony ships, population tracks, graveyard/storage
+- [x] Remove invalid concepts such as base population types `orbital`, `advanced`, `Gauss` from the core resource model
+- [x] Implement faction starting economy allocation at game start
+- [x] Implement upkeep calculations from occupied population slots, influence upkeep, colony ship refresh, and bankruptcy/forced loss handling if applicable
+- [x] Add service methods for spending validation and atomic resource mutation during actions
+- [x] Expose a player economy endpoint that returns a complete and frontend-usable breakdown
+- [x] Write tests: starting economy setup, spend validation, upkeep calculation, colony ship refresh, graveyard handling
+- [x] Run test suite - must pass before task 9
 
 ### Task 9: Technology Market and Research Rules
 

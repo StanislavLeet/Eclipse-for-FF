@@ -61,3 +61,21 @@ class TurnStateResponse(BaseModel):
     """Current turn/action state for all players in a game."""
 
     players: list[PlayerTurnState]
+
+
+class PlayerEconomyResponse(BaseModel):
+    """Complete economy breakdown for a player (frontend-usable)."""
+
+    player_id: int
+    money: int
+    science: int
+    materials: int
+    colony_ships: int
+    influence_discs_total: int
+    influence_discs_used: int
+    influence_discs_remaining: int
+    population_cubes: dict[str, int]
+    tradespheres: int
+    projected_income: dict[str, int]
+    influence_upkeep: int
+    net_money_next_upkeep: int

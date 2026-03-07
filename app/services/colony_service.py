@@ -37,11 +37,13 @@ from app.models.ship import Ship
 from app.models.system import System
 
 
-# Mapping: planet resource type → required cube type in player supply
+# Mapping: planet resource type → required cube type in player supply.
+# In Eclipse: Second Dawn the cube type matches the planet's resource type
+# directly (population cubes are keyed by "money", "science", "materials").
 CUBE_TYPE_FOR_PLANET: dict[str, str] = {
-    "money": "orbital",
-    "science": "advanced",
-    "materials": "gauss",
+    "money": "money",
+    "science": "science",
+    "materials": "materials",
 }
 
 
