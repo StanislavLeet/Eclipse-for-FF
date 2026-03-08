@@ -387,8 +387,10 @@ with email notifications. Private use among friends and family.
 - Create: `docs/deployment.md`
 - Create: `docs/plans/completed/`
 
-- [ ] Update README with local setup, migrations, seed/setup flow, test commands, and how to launch backend + frontend together
-- [ ] Write `docs/game-rules-reference.md` as the developer-facing summary of the implemented rules model
-- [ ] Document all public API endpoints and key frontend data contracts
-- [ ] Document deployment steps for the private hosted environment
-- [ ] Move this implementation plan to `docs/plans/completed/` only after the entire application is playable end-to-end
+- [x] Update README with local setup, migrations, seed/setup flow, test commands, and how to launch backend + frontend together
+- [x] Write `docs/game-rules-reference.md` as the developer-facing summary of the implemented rules model
+- [x] Document all public API endpoints and key frontend data contracts
+- [x] Write `docs/api-overview.md`
+- [x] Document deployment steps for the private hosted environment
+- [x] Write `docs/deployment.md`
+- [x] Move this implementation plan to `docs/plans/completed/` only after the entire application is playable end-to-end

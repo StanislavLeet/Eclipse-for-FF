@@ -79,6 +79,22 @@ venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 The API is now at `http://localhost:8000` and the interactive docs at `http://localhost:8000/docs`.
 
+The frontend is served as static files by the same FastAPI process — open `http://localhost:8000/` in your browser to access the game UI.
+
+### 6. Seed / initial setup
+
+No seed script is required. The database schema is fully created by Alembic migrations.
+To start a game:
+
+1. Register player accounts via `POST /auth/register` (or the registration UI).
+2. One player creates a game via `POST /games`.
+3. Invite other players via `POST /games/{id}/invite` and share the token link.
+4. Each invited player joins via `POST /games/{id}/join` with their token.
+5. Players select factions via `POST /games/{id}/select-species`.
+6. The host starts the game via `POST /games/{id}/start`.
+
+For detailed manual playthrough steps see [`docs/test-playbooks/full-game-checklist.md`](docs/test-playbooks/full-game-checklist.md).
+
 ---
 
 ## Development Commands

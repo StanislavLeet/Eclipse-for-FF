@@ -1,287 +1,221 @@
 # Eclipse: Second Dawn — Developer Game Rules Reference
 
-This document is a developer-oriented summary of game rules, species abilities, technology effects, and VP scoring. It is NOT a complete rulebook — refer to the official Eclipse: Second Dawn rulebook for full rules.
+This document is a developer-oriented summary of the rules model implemented in the codebase. It describes how the rules are encoded, what invariants the engine enforces, and where to find the relevant code. It is NOT a complete rulebook — refer to the official Eclipse: Second Dawn for the Galaxy rulebook for full player-facing rules.
 
 ---
 
-## Game Flow
+## Round Structure
 
-### Phases per Round
+Every game round has exactly three sequential phases:
 
-1. **Strategy** — players take turns choosing actions (explore, influence, research, upgrade, build, move, pass)
-2. **Combat** — battles resolve in all contested hexes (attacker moves first; ancients defend homeworlds)
-3. **Upkeep** — collect income (money, science, materials) from all colonized planets; pay maintenance for influence discs
-4. **Cleanup** — ready players for next round; check end-game trigger
+```
+Action phase  →  Combat phase  →  Upkeep phase
+```
 
-### End Game Trigger
+The phase is stored in `games.current_phase` (enum: `action`, `combat`, `upkeep`).
 
-The game ends after the round in which **any player places their last influence disc** or after **round 9** (whichever comes first). Final VP scoring occurs after the last upkeep.
+### Action Phase
 
-### Player Actions (Strategy Phase)
+- Players take actions in turn order (round-robin by `players.turn_order`).
+- Each primary action type has an **escalating disc cost**: first use costs 1 influence disc, second costs 2, third costs 3, etc.
+- Action types: `explore`, `influence`, `build`, `research`, `move`, `upgrade`, `colonize`, `pass`.
+- `pass` always costs 0 discs; it flips `action_token_state` to `passed`.
+- The phase ends when **all** players have passed (`has_passed = True` for everyone).
+- Implementation: `app/services/turn_engine.py`
 
-| Action | Cost | Effect |
-|---|---|---|
-| Explore | 2 money | Move a ship into an empty hex and reveal a system tile |
-| Influence | 2 money | Place or move an influence disc; colonize planets |
-| Research | variable science | Acquire a technology tile |
-| Upgrade | 2 materials | Install a component on a ship blueprint |
-| Build | variable materials | Construct ships in controlled hexes |
-| Move | 2 money | Move any number of fleets |
-| Pass | — | End your actions for this round (lose 1 influence disc) |
+### Combat Phase
+
+- All hex tiles containing ships from more than one player trigger a battle.
+- Missiles fire first (before cannons), then cannons each round until one side is eliminated or retreats.
+- Retreat is only legal before the first cannon round in a battle.
+- Post-ship-combat: if a player's ships clear a sector of enemies, they may attack any population on that sector.
+- Winning a battle draws **reputation tiles** — not direct VP.
+- Implementation: `app/services/combat_service.py`
+
+### Upkeep Phase
+
+- Each player collects income: money, science, and materials from occupied population slots.
+- Each player pays influence disc upkeep: one disc per controlled sector.
+- Colony ships refresh to the faction maximum.
+- After upkeep, `current_round` increments. If `current_round > 8` the game ends.
+- Implementation: `app/services/resource_service.py` (`apply_upkeep_for_game`)
 
 ---
 
-## Species Reference
+## Factions
 
-All species start with 2 interceptors unless noted. Starting resources and homeworld slots determine early-game income.
+All faction data: `app/data/factions.py` (`FACTION_DATA` dict).
 
-### Human
+Each faction record contains:
+- `faction_id` — canonical string key
+- `name`, `home_sector_id` — setup data
+- `starting_resources` — materials, science, money, influence discs, colony ships
+- `starting_ships` — map of `ship_type → count` placed on homeworld at game start
+- `blueprint_defaults` — per-ship-type starting component slots
+- `faction_abilities` — list of ability descriptions
+- `bonus_vp_description` — faction end-game scoring bonus (human-readable)
 
-| Attribute | Value |
+Faction selection is exclusive. Human factions and alien factions come in paired boards; selecting one side locks out the paired side. Enforced at lobby time in `app/services/game_service.py`.
+
+---
+
+## Sectors (Hex Tiles)
+
+All sector templates: `app/data/system_tiles.py` (`ALL_TILES` dict).
+
+Each template defines:
+- `sector_id` — canonical ID (e.g. `"I01"`, `"II07"`)
+- `ring` — 1 (inner) or 2 (outer)
+- `wormholes` — list of directions (0–5, pointy-top axial, 0 = East)
+- `planets` — list of `{type, advanced}` — `type` is `metal`, `science`, or `money`
+- `has_discovery` — whether a discovery token is present on reveal
+- `ancient_ships_count` — number of Ancient ships placed on reveal
+- `printed_vp` — VP printed on the tile (counted at end-game scoring)
+- `special_flags` — e.g. `galactic_center`, `guardian_sector`
+
+Sector **rotation** (0–5) is stored per placed tile and is rules-critical: it rotates all wormhole directions by the rotation amount. A placed tile is valid only if at least one of its rotated wormholes faces back toward the exploring ship's source sector.
+
+---
+
+## Technologies
+
+Technology data: `app/data/technologies.py`.
+
+Three standard categories: `military`, `grid`, `nano`.
+One separate row: `rare` technologies (separate market row).
+
+Each tech entry:
+- `tech_id`, `name`, `category`
+- `base_cost`, `discount_category` (same-category tiles already on the track reduce cost by 1 each)
+- `min_cost` floor (discounts cannot go below this)
+- `requires_tech` — prerequisite tech_id or None
+- `vp_effect` — VP bonus at scoring (e.g. Monolith grants 2 VP per controlled Monolith)
+- `game_effect` — short description of in-game mechanical effect
+
+Technology market initialisation: `app/services/research_service.py`.
+
+---
+
+## Ship Components and Blueprints
+
+Component data: `app/data/ship_parts.py`.
+
+Component categories: `reactor`, `drive`, `computer`, `shield`, `hull`, `cannon`, `missile`.
+
+Each component:
+- `component_id`, `name`, `category`
+- `power_output` — positive for reactors, negative for weapons/drives
+- Combat stats: `initiative`, `hull`, `shields`, `computers`, `cannons`, `missiles`
+- `requires_tech` — tech_id that must be owned to install (None for default parts)
+- `is_ancient_part` — True for parts obtained via discovery tiles; bypasses tech requirements
+
+Blueprint power balance (sum of all `power_output`) must be ≥ 0.
+
+Ship types and slot counts:
+- `interceptor`: 4 slots
+- `cruiser`: 6 slots
+- `dreadnought`: 8 slots
+- `starbase`: 6 slots, immobile
+
+NPC blueprints (Ancients, Guardians, GCDS): `app/data/npc_blueprints.py`.
+
+---
+
+## Discovery Tiles
+
+Discovery tile data: `app/data/discovery_tiles.py`.
+
+Each tile has a `discovery_type` that determines its effect:
+- `ancient_technology` — adds an ancient ship part to player's blueprint options
+- `vp_X` — awards X VP at end-game scoring
+- `money_X` / `science_X` / `materials_X` — immediate resource bonus
+- `colony_ship` — grants one extra colony ship
+- `orbital` — immediately places an Orbital structure
+- `monolith` — immediately places a Monolith structure
+
+Discovery tiles are drawn from a shuffled deck; the deck is initialised at game start.
+Implementation: `app/services/discovery_service.py`
+
+---
+
+## Reputation Tiles
+
+Reputation tile data: `app/data/reputation_tiles.py`.
+
+Reputation tiles are drawn as rewards for winning combat. Each tile has a VP value (1–4). Players hold reputation tiles until end-game scoring. The face-down nature means the public score is an estimate.
+
+Awarded in `app/services/combat_service.py` after a combat victory.
+
+---
+
+## Diplomacy
+
+Diplomatic relations between players: `diplomatic_relations` table.
+
+State machine:
+- `pending` → proposed by one player, not yet accepted
+- `active` → both players have exchanged ambassadors
+- `broken` → one player broke the relation; traitor token awarded to the other player
+
+Traitor token applies −1 VP penalty per token held at end-game scoring.
+
+Implementation: `app/services/diplomacy_service.py`
+
+---
+
+## Colony Ships
+
+Colony ships are a **per-player resource count** (`player_resources.colony_ships`), not movable ship units:
+- Consumed when placing a population cube on a planet slot
+- Refreshed to the faction maximum at the end of each Upkeep phase
+
+Implementation: `app/services/colony_service.py`
+
+---
+
+## Influence Discs
+
+Tracked as `influence_discs_total` and `influence_discs_used` in `player_resources`.
+
+Discs are spent:
+1. As the action cost (escalating, paid to the turn engine for each action)
+2. As the sector claim cost (one additional disc when using the INFLUENCE action to claim a sector)
+3. As upkeep (one disc per controlled sector per round)
+
+---
+
+## Victory Scoring
+
+VP sources applied at end of game (`app/services/victory_service.py`):
+
+| Source | Notes |
 |---|---|
-| Starting money | 3 |
-| Starting science | 3 |
-| Starting materials | 3 |
-| Homeworld slots | money · science · materials |
-| Starting ships | 2 interceptors |
-| Special ability | **Ambassadors** — gain 2 extra ambassadors for Galactic Council votes |
+| Sector printed VP | Sum of `printed_vp` for all controlled hex tiles |
+| Reputation tile VP | Sum of all reputation tiles held |
+| VP discovery tiles | Each `vp_X` discovery tile is counted |
+| Technology VP effects | e.g. Monolith: +2 VP per Monolith on board |
+| Faction bonus VP | Faction-specific end-game bonus from faction data |
+| Traitor token penalty | −1 VP per traitor token held |
 
-Balanced all-rounder. The extra ambassadors make Humans strong in council politics.
+**Not** VP sources:
+- Directly killing enemy ships (reputation tiles replace this)
+- Controlling any specific number of sectors (only printed VP on those tiles counts)
+
+Tiebreaker: highest money at game end wins the tie.
 
 ---
 
-### Eridani Empire
+## Data Module Index
 
-| Attribute | Value |
+| Module | Contents |
 |---|---|
-| Starting money | 6 |
-| Starting science | 2 |
-| Starting materials | 2 |
-| Homeworld slots | money · money · materials |
-| Starting ships | 2 interceptors |
-| Special ability | **Eridani Banking** — start with 6 money but cannot collect money from the influence track |
-
-High opening cash, but the influence-track income restriction limits long-term money generation. Good for aggressive early expansion.
-
----
-
-### Hydran Progress
-
-| Attribute | Value |
-|---|---|
-| Starting money | 2 |
-| Starting science | 6 |
-| Starting materials | 2 |
-| Homeworld slots | money · science · science |
-| Starting ships | 2 interceptors |
-| Special ability | **Advanced Science** — gain +1 science per science square during upkeep |
-
-Science snowball: double science homeworld slots plus the per-square bonus means techs arrive very fast.
-
----
-
-### Planta
-
-| Attribute | Value |
-|---|---|
-| Starting money | 3 |
-| Starting science | 3 |
-| Starting materials | 3 |
-| Homeworld slots | money · science · materials |
-| Starting ships | *none* |
-| Special ability | **Spread** — can place influence discs without having ships in the target system |
-
-No starting ships means no early combat, but Planta can expand silently into unclaimed space without needing a fleet escort.
-
----
-
-### Descendants of Draco
-
-| Attribute | Value |
-|---|---|
-| Starting money | 2 |
-| Starting science | 3 |
-| Starting materials | 4 |
-| Homeworld slots | money · materials · materials |
-| Starting ships | 2 interceptors |
-| Special ability | **Ancient Knowledge** — start with one free technology from the ancient tier |
-
-Strong materials income; the free ancient tech can be a significant early advantage depending on which tile is available.
-
----
-
-### Mechanema
-
-| Attribute | Value |
-|---|---|
-| Starting money | 2 |
-| Starting science | 2 |
-| Starting materials | 6 |
-| Homeworld slots | materials · materials · science |
-| Starting ships | 2 interceptors + 1 cruiser |
-| Special ability | **Factory** — build ships for 1 fewer material each |
-
-The highest starting materials plus a free cruiser and build discount creates a powerful early fleet.
-
----
-
-### Orion Hegemony
-
-| Attribute | Value |
-|---|---|
-| Starting money | 3 |
-| Starting science | 2 |
-| Starting materials | 4 |
-| Homeworld slots | money · materials · materials |
-| Starting ships | 2 interceptors |
-| Special ability | **Warfleet** — interceptors start with +1 cannon |
-
-The cannon bonus makes cheap interceptors punch well above their weight, enabling aggressive early combat.
-
----
-
-### Exiles
-
-| Attribute | Value |
-|---|---|
-| Starting money | 4 |
-| Starting science | 3 |
-| Starting materials | 3 |
-| Homeworld slots | money · science |
-| Starting ships | 2 interceptors + 2 starbases |
-| Special ability | **Nomadic** — can colonize asteroids as homeworld extensions |
-
-Two fewer homeworld planet slots are offset by the starbases (defensive structures) and asteroid colonization.
-
----
-
-### Terran Directorate
-
-| Attribute | Value |
-|---|---|
-| Starting money | 3 |
-| Starting science | 4 |
-| Starting materials | 3 |
-| Homeworld slots | money · science · materials |
-| Starting ships | 2 interceptors |
-| Special ability | **Adaptive Tech** — may research one technology as a free action at game start |
-
-Balanced like Humans but with an extra science and a free starting tech, creating more opening flexibility.
-
----
-
-## Technology Reference
-
-Technologies are organized into 6 categories. Cost is reduced by 1 for each technology you already own in the same category.
-
-### Military
-
-| Tech ID | Name | Cost | Prereqs | Effect |
-|---|---|---|---|---|
-| `improved_hull` | Improved Hull | 2 | — | +1 hull on all blueprints |
-| `sentient_hull` | Sentient Hull | 3 | improved_hull | Ships repair 1 hull damage at start of each combat round |
-| `gauss_shield` | Gauss Shield | 4 | — | +2 shield on all blueprints |
-| `phase_shield` | Phase Shield | 6 | gauss_shield | +3 shield on all blueprints; negate one hit per combat round |
-| `neural_targeting` | Neural Targeting | 5 | — | +1 computer on all blueprints |
-| `advanced_targeting` | Advanced Targeting | 7 | neural_targeting | +2 computer on all blueprints |
-
-### Grid
-
-| Tech ID | Name | Cost | Prereqs | Effect |
-|---|---|---|---|---|
-| `nuclear_drive` | Nuclear Drive | 2 | — | Unlocks Nuclear Drive component (movement +1) |
-| `fusion_drive` | Fusion Drive | 4 | nuclear_drive | Unlocks Fusion Drive component (movement +2) |
-| `warp_drive` | Warp Drive | 6 | fusion_drive | Unlocks Warp Drive component (movement +3) |
-| `nuclear_source` | Nuclear Source | 3 | — | Unlocks Nuclear Source component (+3 power) |
-| `fusion_source` | Fusion Source | 5 | nuclear_source | Unlocks Fusion Source component (+6 power) |
-| `antimatter_source` | Antimatter Source | 8 | fusion_source | Unlocks Antimatter Source component (+9 power) |
-
-### Nano
-
-| Tech ID | Name | Cost | Prereqs | Effect |
-|---|---|---|---|---|
-| `advanced_mining` | Advanced Mining | 3 | — | +1 material per advanced (brown) planet square during upkeep |
-| `nanorobots` | Nanorobots | 5 | advanced_mining | Build ships in any controlled hex, not just homeworld |
-| `quantum_grid` | Quantum Grid | 4 | — | +1 science per science (pink) planet square during upkeep |
-| `conifold_field` | Conifold Field | 6 | quantum_grid | +2 science per round (flat bonus) |
-| `orbital` | Orbital | 5 | — | Unlocks orbital population cube type for colonization |
-| `morphogenesis` | Morphogenesis | 7 | orbital | Population cubes of any type may be placed on any planet type |
-
-### Quantum
-
-| Tech ID | Name | Cost | Prereqs | Effect |
-|---|---|---|---|---|
-| `ion_cannon` | Ion Cannon | 2 | — | Unlocks Ion Cannon component (2 damage) |
-| `plasma_cannon` | Plasma Cannon | 6 | ion_cannon | Unlocks Plasma Cannon component (4 damage) |
-| `antimatter_cannon` | Antimatter Cannon | 9 | plasma_cannon | Unlocks Antimatter Cannon component (7 damage) |
-| `flux_missile` | Flux Missile | 3 | — | Unlocks Flux Missile component (2 damage, fires before cannons) |
-| `plasma_missile` | Plasma Missile | 6 | flux_missile | Unlocks Plasma Missile component (4 damage, fires before cannons) |
-| `positron_computer` | Positron Computer | 3 | — | +2 computer on all blueprints; unlocks Positron Computer component |
-
-### Rare
-
-| Tech ID | Name | Cost | Prereqs | Effect |
-|---|---|---|---|---|
-| `cloaking_device` | Cloaking Device | 5 | — | Ships cannot be targeted in the first combat round |
-| `tachyon_drive` | Tachyon Drive | 6 | — | Ships may pass through enemy systems without initiating combat |
-| `point_defense` | Point Defense | 4 | — | Negate one incoming missile hit per combat round |
-| `distortion_shield` | Distortion Shield | 7 | point_defense | +4 shield specifically vs missiles on all blueprints |
-| `absorption_shield` | Absorption Shield | 7 | — | Absorb 1 hull damage per combat round |
-| `carapace_hull` | Carapace Hull | 4 | — | +2 hull on Dreadnought blueprints |
-
-### Ancient (Discovery only — cannot be researched)
-
-| Tech ID | Name | Effect |
-|---|---|---|
-| `artifact_key` | Artifact Key | Allows activation of ancient artifact devices |
-| `transporter` | Transporter | Move population cubes between any two of your colonies |
-| `monolith` | Monolith | +2 VP at end of game |
-| `prospector` | Prospector | Immediately gain 3 money when discovered |
-
----
-
-## VP Scoring
-
-VP is calculated at end of game. Categories:
-
-| Source | VP |
-|---|---|
-| Each controlled system hex | 1 VP per hex |
-| Discovery tile (each) | 2 VP |
-| Ancient ship destroyed (each) | 1 VP |
-| Enemy ship destroyed (each) | 1 VP per ship class level |
-| Monolith ancient tech | +2 VP |
-| Galactic Council ambassador majority | variable (resolution-dependent) |
-| Research VP tiles | per tile |
-
-Tiebreaker: most money → most materials → most science → coin flip.
-
----
-
-## Galactic Council
-
-The Galactic Council convenes during the strategy phase. Players vote on resolutions using ambassadors. The resolution with the most votes passes and awards VP or resources as described on the tile.
-
-Humans gain 2 extra ambassadors. Each player's ambassador count is fixed per game.
-
----
-
-## Combat Resolution
-
-1. **Missiles fire first** (flux missile, plasma missile) — all at once
-2. **Cannons fire** — all at once
-3. Hits are allocated against opposing ships (attacker chooses)
-4. Ships at 0 hull are destroyed; defender gets VP for each attacker ship destroyed
-5. Repeat until one side is eliminated or retreats
-
-Ship stats: **initiative** (firing order), **computer** (hit bonus), **shield** (hit negation), **hull** (damage capacity), **cannon** (damage dice).
-
----
-
-## Data Sources
-
-All species data: `app/data/species.py`
-All technology data: `app/data/technologies.py`
-Discovery tiles: `app/data/discovery_tiles.py`
-Council resolutions: `app/data/resolutions.py`
-Ship parts: `app/data/ship_parts.py`
+| `app/data/factions.py` | All faction definitions and starting configurations |
+| `app/data/system_tiles.py` | All sector tile templates |
+| `app/data/technologies.py` | Technology catalog |
+| `app/data/ship_parts.py` | Ship component catalog + ShipType definitions |
+| `app/data/npc_blueprints.py` | Ancient, Guardian, GCDS ship definitions |
+| `app/data/discovery_tiles.py` | Discovery tile effects |
+| `app/data/reputation_tiles.py` | Reputation tile VP values |
+| `app/data/setup_rules.py` | Player-count-dependent setup rules |
+| `app/data/diplomacy_rules.py` | Diplomacy mechanic constants |
+| `app/data/species.py` | Legacy species data (used as fallback when faction_id not set) |
