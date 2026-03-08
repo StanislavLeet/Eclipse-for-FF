@@ -29,6 +29,7 @@ from app.schemas.game import (
     SelectSpecies,
     ShipOnTileResponse,
     SpeciesInfo,
+    StructureOnTileResponse,
     SystemResponse,
 )
 from app.services.game_service import (
@@ -48,6 +49,8 @@ from app.services.game_service import (
     select_species,
     start_game,
 )
+from app.data.system_tiles import ALL_TILES
+from app.models.hex_structure import HexStructure
 from app.services.map_generator import get_map_tiles, get_system_for_tile
 from app.services.ship_service import get_ships_for_tile
 
@@ -449,8 +452,22 @@ async def get_game_map(
         system_resp: SystemResponse | None = None
         if system is not None:
             system_resp = SystemResponse.model_validate(system)
+
         ships = await get_ships_for_tile(tile.id, db)
         ships_resp = [ShipOnTileResponse.model_validate(s) for s in ships]
+
+        # Structures (Orbitals and Monoliths) on this tile
+        struct_result = await db.execute(
+            select(HexStructure).where(HexStructure.hex_tile_id == tile.id)
+        )
+        structures = list(struct_result.scalars().all())
+        structures_resp = [StructureOnTileResponse.model_validate(s) for s in structures]
+
+        # Static tile metadata: printed VP and discovery token presence
+        template = ALL_TILES.get(tile.tile_template_id or "")
+        printed_vp = template.printed_vp if template else 0
+        has_discovery_token = (template.has_discovery if template else False) and not tile.is_explored
+
         result.append(
             HexTileResponse(
                 id=tile.id,
@@ -464,6 +481,9 @@ async def get_game_map(
                 owner_player_id=tile.owner_player_id,
                 system=system_resp,
                 ships=ships_resp,
+                structures=structures_resp,
+                printed_vp=printed_vp,
+                has_discovery_token=has_discovery_token,
             )
         )
     return result

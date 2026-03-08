@@ -136,6 +136,17 @@ class ShipOnTileResponse(BaseModel):
     player_id: Optional[int]
     hp_remaining: int
     is_ancient: bool
+    npc_type: Optional[str] = None  # "ancient", "guardian", "gcds", or None
+
+    model_config = {"from_attributes": True}
+
+
+class StructureOnTileResponse(BaseModel):
+    """An Orbital or Monolith placed on a hex tile."""
+
+    id: int
+    structure_type: str  # "orbital" or "monolith"
+    owner_player_id: int
 
     model_config = {"from_attributes": True}
 
@@ -188,6 +199,9 @@ class HexTileResponse(BaseModel):
     owner_player_id: Optional[int]
     system: Optional[SystemResponse] = None
     ships: list[ShipOnTileResponse] = []
+    structures: list[StructureOnTileResponse] = []
+    printed_vp: int = 0
+    has_discovery_token: bool = False
 
     model_config = {"from_attributes": True}
 

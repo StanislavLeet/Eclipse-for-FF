@@ -330,13 +330,13 @@ with email notifications. Private use among friends and family.
 - Create: `frontend/render_models.js`
 - Create: `tests/frontend/test_board_rendering.js`
 
-- [ ] Render explored/unexplored sectors, rotation, wormhole-facing information, printed VP, neutral defenders, sector ownership, and discovery-token state
-- [ ] Render player ships, Orbitals, Monoliths, Ancients, Guardians, and GCDS as distinct entities
-- [ ] Render influence state separately from ship presence so control is visually unambiguous
-- [ ] Support pan/zoom, selection highlighting, and frontend map refresh after each action
-- [ ] Keep the rendering API contract stable and explicit to avoid frontend/backend drift
-- [ ] Write frontend tests: coordinate math, orientation rendering, entity rendering, hidden/public state rendering rules
-- [ ] Run test suite - must pass before task 19
+- [x] Render explored/unexplored sectors, rotation, wormhole-facing information, printed VP, neutral defenders, sector ownership, and discovery-token state
+- [x] Render player ships, Orbitals, Monoliths, Ancients, Guardians, and GCDS as distinct entities
+- [x] Render influence state separately from ship presence so control is visually unambiguous
+- [x] Support pan/zoom, selection highlighting, and frontend map refresh after each action
+- [x] Keep the rendering API contract stable and explicit to avoid frontend/backend drift
+- [x] Write frontend tests: coordinate math, orientation rendering, entity rendering, hidden/public state rendering rules
+- [x] Run test suite - must pass before task 19
 
 ### Task 19: Frontend Actions UI, Combat UI, Diplomacy UI, and Scoring UI
 

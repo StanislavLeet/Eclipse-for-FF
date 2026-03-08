@@ -913,3 +913,63 @@ a:hover {
         display: none;
     }
 }
+
+/* ---------------------------------------------------------------------------
+   Board entity SVG styles
+   These classes are applied by hex_renderer.js to rendered SVG elements.
+   Pointer-events are disabled on non-interactive elements so that tile click
+   events propagate through to the parent <g> correctly.
+--------------------------------------------------------------------------- */
+
+/* Influence disc — shows sector ownership separate from ship presence */
+.hex-influence-disc,
+.hex-influence-hole {
+    pointer-events: none;
+}
+
+/* Discovery token diamond */
+.hex-discovery-token {
+    pointer-events: none;
+    animation: discovery-pulse 2s ease-in-out infinite;
+}
+
+@keyframes discovery-pulse {
+    0%, 100% { opacity: 0.7; }
+    50%       { opacity: 1;   }
+}
+
+/* Printed VP label */
+.hex-printed-vp {
+    pointer-events: none;
+    user-select: none;
+}
+
+/* Player ships (triangle icons) */
+.hex-ship {
+    pointer-events: none;
+}
+
+.hex-ship-count {
+    pointer-events: none;
+    user-select: none;
+}
+
+/* NPC entities — Ancients, Guardians, GCDS */
+.hex-npc {
+    pointer-events: none;
+}
+
+.hex-npc-count {
+    pointer-events: none;
+    user-select: none;
+}
+
+/* Orbitals (hollow rings) */
+.hex-orbital {
+    pointer-events: none;
+}
+
+/* Monoliths (filled squares) */
+.hex-monolith {
+    pointer-events: none;
+}

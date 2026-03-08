@@ -93,26 +93,33 @@ const HexRenderer = (() => {
 
     // Map tile_type string to display label.
     const TILE_TYPE_LABELS = {
-        homeworld: 'HOME',
-        inner: '',
-        middle: '',
-        outer: '',
+        homeworld:       'HOME',
+        starting_sector: 'HOME',
+        inner:           '',
+        middle:          '',
+        outer:           '',
         galactic_center: 'GC',
     };
 
     // Planet type color codes.
     const PLANET_COLORS = {
-        money: '#ffdd44',
-        science: '#44ddff',
+        money:     '#ffdd44',
+        science:   '#44ddff',
         materials: '#ff8844',
-        advanced: '#aa66ff',
-        orbital: '#88ffcc',
+        advanced:  '#aa66ff',
+        orbital:   '#88ffcc',
     };
 
     /**
      * Render a single hex tile as an SVG <g> group element.
      *
-     * @param {Object} tile   - Tile data from GET /games/{id}/map
+     * Accepts either a raw API tile object or a normalised tile produced by
+     * RenderModels.normaliseTile().  When a normalised tile is supplied,
+     * entity rendering uses the pre-split player/NPC ship lists and structure
+     * lists.  When a raw tile is supplied, the renderer falls back to the
+     * legacy ship list.
+     *
+     * @param {Object} tile   - Tile data (raw or normalised)
      * @param {number} cx     - Center x in SVG coords
      * @param {number} cy     - Center y in SVG coords
      * @param {number} size   - Hex size (circumradius)
@@ -120,6 +127,15 @@ const HexRenderer = (() => {
      */
     function renderTile(tile, cx, cy, size, opts = {}) {
         const { playerIndexMap = {}, highlighted = false, selected = false } = opts;
+
+        // Normalise field names - support both raw API and pre-normalised tiles
+        const isExplored     = tile.isExplored     ?? tile.is_explored;
+        const ownerPlayerId  = tile.ownerPlayerId   ?? tile.owner_player_id;
+        const rotation       = tile.rotation || 0;
+        const printedVp      = tile.printedVp       ?? tile.printed_vp      ?? 0;
+        const hasDiscovery   = tile.hasDiscoveryToken ?? tile.has_discovery_token ?? false;
+        const system         = tile.system || null;
+        const tileType       = tile.tileType        ?? tile.tile_type;
 
         const corners = hexCorners(cx, cy, size);
         const points = cornersToPoints(corners);
@@ -131,12 +147,12 @@ const HexRenderer = (() => {
             'data-tile-id': tile.id,
         });
 
-        // Background polygon
+        // Background polygon — owner tint when controlled
         let fillColor = '#1a1a35';
-        if (!tile.is_explored) {
+        if (!isExplored) {
             fillColor = '#0e0e22';
-        } else if (tile.owner_player_id != null) {
-            const idx = playerIndexMap[tile.owner_player_id] ?? 0;
+        } else if (ownerPlayerId != null) {
+            const idx = playerIndexMap[ownerPlayerId] ?? 0;
             fillColor = playerColor(idx) + '33'; // 20% opacity tint
         }
 
@@ -153,8 +169,8 @@ const HexRenderer = (() => {
         });
         g.appendChild(hex);
 
-        if (!tile.is_explored) {
-            // Face-down tile: show a simple indicator
+        if (!isExplored) {
+            // Face-down tile
             const label = svgEl('text', {
                 x: cx,
                 y: cy,
@@ -166,11 +182,17 @@ const HexRenderer = (() => {
             });
             label.textContent = '?';
             g.appendChild(label);
+
+            // Discovery token indicator on unexplored tiles
+            if (hasDiscovery) {
+                renderDiscoveryToken(g, cx, cy - size * 0.5, size);
+            }
+
             return g;
         }
 
-        // Explored tile
-        const typeLabel = TILE_TYPE_LABELS[tile.tile_type] ?? '';
+        // Explored tile — tile type label
+        const typeLabel = TILE_TYPE_LABELS[tileType] ?? '';
         if (typeLabel) {
             const typeText = svgEl('text', {
                 x: cx,
@@ -184,36 +206,68 @@ const HexRenderer = (() => {
             g.appendChild(typeText);
         }
 
+        // Wormhole facing indicators — drawn first (behind planets)
+        if (system && system.wormholes) {
+            renderWormholes(g, system.wormholes, cx, cy, size, rotation);
+        }
+
         // Planet slots
-        const system = tile.system;
         if (system && system.planets) {
             renderPlanets(g, system.planets, cx, cy, size);
         }
 
-        // Wormhole indicators
-        if (system && system.wormholes) {
-            renderWormholes(g, system.wormholes, cx, cy, size, tile.rotation || 0);
+        // Printed VP label (top-right corner of hex)
+        if (printedVp > 0) {
+            renderPrintedVP(g, printedVp, cx, cy, size);
         }
 
-        // Owner indicator (small colored dot in center)
-        if (tile.owner_player_id != null) {
-            const idx = playerIndexMap[tile.owner_player_id] ?? 0;
-            g.appendChild(svgEl('circle', {
-                cx,
-                cy,
-                r: size * 0.12,
-                fill: playerColor(idx),
-                opacity: 0.8,
-                class: 'hex-owner',
-            }));
+        // Influence disc — separate from ship presence so ownership is unambiguous
+        if (ownerPlayerId != null) {
+            renderInfluenceDisc(g, playerIndexMap[ownerPlayerId] ?? 0, cx, cy, size);
         }
 
-        // Ships
-        if (tile.ships && tile.ships.length > 0) {
-            renderShips(g, tile.ships, cx, cy, size, playerIndexMap);
+        // NPC entities (Ancients, Guardians, GCDS)
+        const npcEntities = tile.npcEntities || _extractNPCEntities(tile.ships || []);
+        if (npcEntities.length > 0) {
+            renderNPCEntities(g, npcEntities, cx, cy, size);
+        }
+
+        // Player ships
+        const playerShips = tile.playerShips || _extractPlayerShips(tile.ships || [], playerIndexMap);
+        if (playerShips.length > 0) {
+            renderPlayerShips(g, playerShips, cx, cy, size, playerIndexMap);
+        }
+
+        // Structures: Orbitals and Monoliths
+        const orbitals  = tile.orbitals  || [];
+        const monoliths = tile.monoliths || [];
+        if (orbitals.length > 0) {
+            renderOrbitals(g, orbitals, cx, cy, size);
+        }
+        if (monoliths.length > 0) {
+            renderMonoliths(g, monoliths, cx, cy, size);
         }
 
         return g;
+    }
+
+    // Legacy ship-list splitters — used when a raw (non-normalised) tile is passed.
+    function _extractNPCEntities(ships) {
+        return ships
+            .filter(s => s.npc_type)
+            .map(s => ({ id: s.id, type: s.npc_type, hp: s.hp_remaining }));
+    }
+
+    function _extractPlayerShips(ships, playerIndexMap) {
+        return ships
+            .filter(s => !s.npc_type)
+            .map(s => ({
+                id:       s.id,
+                shipType: s.ship_type,
+                playerId: s.player_id,
+                colorIdx: playerIndexMap[s.player_id] ?? 0,
+                hp:       s.hp_remaining,
+            }));
     }
 
     /**
@@ -288,14 +342,154 @@ const HexRenderer = (() => {
     }
 
     /**
-     * Render ship icons on a hex tile.
-     * Ships belonging to the same player are grouped with a colored indicator.
+     * Render an influence disc indicator in the center of a hex.
+     * Drawn as a small filled ring so it is visually distinct from ships.
+     *
+     * @param {SVGGElement} g         - Parent group
+     * @param {number}      colorIdx  - Player color index
+     * @param {number}      cx, cy    - Center coords
+     * @param {number}      size      - Hex circumradius
      */
-    function renderShips(g, ships, cx, cy, size, playerIndexMap) {
-        // Group ships by player
+    function renderInfluenceDisc(g, colorIdx, cx, cy, size) {
+        // Outer filled circle
+        g.appendChild(svgEl('circle', {
+            cx,
+            cy,
+            r: size * 0.13,
+            fill: playerColor(colorIdx),
+            opacity: 0.85,
+            class: 'hex-influence-disc',
+        }));
+        // Inner cutout to make it look like a disc/ring
+        g.appendChild(svgEl('circle', {
+            cx,
+            cy,
+            r: size * 0.07,
+            fill: '#1a1a35',
+            opacity: 0.9,
+            class: 'hex-influence-hole',
+        }));
+    }
+
+    /**
+     * Render a discovery token indicator (small diamond).
+     * Shown on unexplored tiles that have a discovery token waiting.
+     */
+    function renderDiscoveryToken(g, x, y, size) {
+        const r = size * 0.1;
+        const pts = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+        g.appendChild(svgEl('polygon', {
+            points: pts,
+            fill: '#ffee88',
+            stroke: '#ccaa00',
+            'stroke-width': 0.8,
+            class: 'hex-discovery-token',
+        }));
+    }
+
+    /**
+     * Render the printed VP value for an explored sector in the top-right area.
+     */
+    function renderPrintedVP(g, vp, cx, cy, size) {
+        const x = cx + size * 0.52;
+        const y = cy - size * 0.45;
+        g.appendChild(svgEl('text', {
+            x,
+            y,
+            'text-anchor': 'middle',
+            'dominant-baseline': 'central',
+            fill: '#ffffaa',
+            'font-size': size * 0.22,
+            'font-weight': 'bold',
+            class: 'hex-printed-vp',
+        })).textContent = vp;
+    }
+
+    /**
+     * Render NPC entities (Ancients, Guardians, GCDS) as distinct shapes.
+     * Ancients: grey diamond
+     * Guardians: cyan pentagon (simplified as circle)
+     * GCDS: red star (simplified as large diamond)
+     *
+     * @param {SVGGElement} g          - Parent group
+     * @param {Object[]}    entities   - [{id, type, hp}]
+     * @param {number}      cx, cy
+     * @param {number}      size
+     */
+    function renderNPCEntities(g, entities, cx, cy, size) {
+        const NPC_COLORS = { ancient: '#888888', guardian: '#00cccc', gcds: '#ff3333' };
+        const byType = {};
+        for (const e of entities) {
+            if (!byType[e.type]) byType[e.type] = [];
+            byType[e.type].push(e);
+        }
+
+        const types = Object.keys(byType);
+        const offset = size * 0.28;
+        const startX = cx - ((types.length - 1) * offset) / 2;
+        const sy = cy + size * 0.35;
+
+        types.forEach((type, i) => {
+            const group = byType[type];
+            const ex = startX + i * offset;
+            const color = NPC_COLORS[type] || '#aaaaaa';
+            const r = size * 0.09;
+
+            if (type === 'gcds') {
+                // Large diamond for GCDS
+                const pts = `${ex},${sy - r * 1.4} ${ex + r * 1.4},${sy} ${ex},${sy + r * 1.4} ${ex - r * 1.4},${sy}`;
+                g.appendChild(svgEl('polygon', {
+                    points: pts,
+                    fill: color,
+                    stroke: '#ffffff',
+                    'stroke-width': 0.8,
+                    class: 'hex-npc hex-gcds',
+                    'data-npc-type': type,
+                    'data-count': group.length,
+                }));
+            } else {
+                // Circle for Ancients and Guardians
+                g.appendChild(svgEl('circle', {
+                    cx: ex,
+                    cy: sy,
+                    r,
+                    fill: color,
+                    stroke: '#ffffff',
+                    'stroke-width': 0.8,
+                    class: `hex-npc hex-${type}`,
+                    'data-npc-type': type,
+                    'data-count': group.length,
+                }));
+            }
+
+            if (group.length > 1) {
+                g.appendChild(svgEl('text', {
+                    x: ex + r,
+                    y: sy - r,
+                    fill: '#ffffff',
+                    'font-size': size * 0.17,
+                    'text-anchor': 'middle',
+                    class: 'hex-npc-count',
+                })).textContent = group.length;
+            }
+        });
+    }
+
+    /**
+     * Render player ships as triangles grouped by player.
+     * Each player's ships are shown as a single triangle with a count badge.
+     *
+     * @param {SVGGElement} g          - Parent group
+     * @param {Object[]}    ships      - [{id, shipType, playerId, colorIdx, hp}]
+     * @param {number}      cx, cy
+     * @param {number}      size
+     * @param {Object}      playerIndexMap
+     */
+    function renderPlayerShips(g, ships, cx, cy, size, playerIndexMap) {
+        // Group by player
         const byPlayer = {};
         for (const ship of ships) {
-            const pid = ship.player_id ?? ship.owner_player_id ?? 'ancient';
+            const pid = ship.playerId ?? ship.player_id ?? 'unknown';
             if (!byPlayer[pid]) byPlayer[pid] = [];
             byPlayer[pid].push(ship);
         }
@@ -303,41 +497,108 @@ const HexRenderer = (() => {
         const playerIds = Object.keys(byPlayer);
         const offset = size * 0.3;
         const startX = cx - ((playerIds.length - 1) * offset) / 2;
+        const sy = cy - size * 0.3;
 
         playerIds.forEach((pid, i) => {
             const shipList = byPlayer[pid];
             const sx = startX + i * offset;
-            const sy = cy - size * 0.3;
+            const colorIdx = shipList[0].colorIdx
+                ?? (playerIndexMap ? (playerIndexMap[parseInt(pid)] ?? i) : i);
+            const color = playerColor(colorIdx);
 
-            const color = pid === 'ancient'
-                ? '#888888'
-                : playerColor(playerIndexMap[parseInt(pid)] ?? i);
-
-            // Draw a small ship triangle
             const half = size * 0.1;
-            const points = `${sx},${sy - half} ${sx - half},${sy + half} ${sx + half},${sy + half}`;
+            const pts = `${sx},${sy - half} ${sx - half},${sy + half} ${sx + half},${sy + half}`;
             g.appendChild(svgEl('polygon', {
-                points,
+                points: pts,
                 fill: color,
                 stroke: '#ffffff',
                 'stroke-width': 0.5,
                 class: 'hex-ship',
                 'data-ship-count': shipList.length,
+                'data-player-id': pid,
             }));
 
             if (shipList.length > 1) {
-                const badge = svgEl('text', {
+                g.appendChild(svgEl('text', {
                     x: sx + half,
                     y: sy - half,
                     fill: '#ffffff',
                     'font-size': size * 0.18,
                     'text-anchor': 'middle',
                     class: 'hex-ship-count',
-                });
-                badge.textContent = shipList.length;
-                g.appendChild(badge);
+                })).textContent = shipList.length;
             }
         });
+    }
+
+    /**
+     * Render Orbital markers — small rings in the lower-left area.
+     * One ring per orbital, coloured by owning player.
+     */
+    function renderOrbitals(g, orbitals, cx, cy, size) {
+        orbitals.forEach((orb, i) => {
+            const ox = cx - size * 0.45 + i * size * 0.22;
+            const oy = cy + size * 0.5;
+            const r = size * 0.08;
+            // Outer ring
+            g.appendChild(svgEl('circle', {
+                cx: ox, cy: oy, r,
+                fill: 'none',
+                stroke: playerColor(orb.colorIdx ?? 0),
+                'stroke-width': 2,
+                class: 'hex-orbital',
+                'data-orbital-id': orb.id,
+            }));
+        });
+    }
+
+    /**
+     * Render Monolith markers — small filled squares in the lower-right area.
+     */
+    function renderMonoliths(g, monoliths, cx, cy, size) {
+        monoliths.forEach((mon, i) => {
+            const mx = cx + size * 0.3 + i * size * 0.22;
+            const my = cy + size * 0.45;
+            const hw = size * 0.09;
+            g.appendChild(svgEl('rect', {
+                x: mx - hw, y: my - hw,
+                width: hw * 2, height: hw * 2,
+                fill: playerColor(mon.colorIdx ?? 0),
+                stroke: '#ffffff',
+                'stroke-width': 0.8,
+                class: 'hex-monolith',
+                'data-monolith-id': mon.id,
+            }));
+        });
+    }
+
+    /**
+     * Legacy renderShips - kept for API compatibility.
+     * Splits raw ship list into NPCs and player ships and delegates.
+     */
+    function renderShips(g, ships, cx, cy, size, playerIndexMap) {
+        const npcs = ships.filter(s => s.npc_type || s.is_ancient);
+        const playerShips = ships.filter(s => !s.npc_type && !s.is_ancient);
+
+        if (npcs.length > 0) {
+            const entities = npcs.map(s => ({
+                id: s.id,
+                type: s.npc_type || 'ancient',
+                hp: s.hp_remaining,
+            }));
+            renderNPCEntities(g, entities, cx, cy, size);
+        }
+
+        if (playerShips.length > 0) {
+            const ships2 = playerShips.map(s => ({
+                id: s.id,
+                shipType: s.ship_type,
+                playerId: s.player_id,
+                colorIdx: playerIndexMap[s.player_id] ?? 0,
+                hp: s.hp_remaining,
+            }));
+            renderPlayerShips(g, ships2, cx, cy, size, playerIndexMap);
+        }
     }
 
     // ---------------------------------------------------------------------------
@@ -354,6 +615,13 @@ const HexRenderer = (() => {
         renderPlanets,
         renderWormholes,
         renderShips,
+        renderInfluenceDisc,
+        renderDiscoveryToken,
+        renderPrintedVP,
+        renderNPCEntities,
+        renderPlayerShips,
+        renderOrbitals,
+        renderMonoliths,
         PLAYER_COLORS,
         PLANET_COLORS,
     };
