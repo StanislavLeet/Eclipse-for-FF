@@ -261,14 +261,14 @@ with email notifications. Private use among friends and family.
 - Modify: `app/services/turn_engine.py`
 - Create: `tests/rules/test_combat_phase.py`
 
-- [ ] Replace the simplified combat model with a full combat-phase engine: identify conflict sectors, resolve battles, attack population, influence sectors, collect discovery tiles, repair damage
-- [ ] Support battle resolution for sectors containing more than two players, including correct ordering and repeated rounds as required
-- [ ] Implement missiles, initiative, cannon fire, hit resolution, retreat timing, damage persistence within battle, and full repair at the end of combat phase where applicable
-- [ ] Implement post-ship-combat population attack and subsequent sector-claim logic
-- [ ] Award reputation tiles correctly and remove the old direct combat VP logic
-- [ ] Log combat in enough detail for frontend replay / debugging
-- [ ] Write tests: multi-player battle ordering, missile/cannon sequence, retreat legality, population attack after ship battle, sector claim after combat, end-phase repair
-- [ ] Run test suite - must pass before task 15
+- [x] Replace the simplified combat model with a full combat-phase engine: identify conflict sectors, resolve battles, attack population, influence sectors, collect discovery tiles, repair damage
+- [x] Support battle resolution for sectors containing more than two players, including correct ordering and repeated rounds as required
+- [x] Implement missiles, initiative, cannon fire, hit resolution, retreat timing, damage persistence within battle, and full repair at the end of combat phase where applicable
+- [x] Implement post-ship-combat population attack and subsequent sector-claim logic
+- [x] Award reputation tiles correctly and remove the old direct combat VP logic
+- [x] Log combat in enough detail for frontend replay / debugging
+- [x] Write tests: multi-player battle ordering, missile/cannon sequence, retreat legality, population attack after ship battle, sector claim after combat, end-phase repair
+- [x] Run test suite - must pass before task 15
 
 ### Task 15: Diplomacy, Ambassadors, and Traitor Token Rules
 

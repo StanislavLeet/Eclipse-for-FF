@@ -10,6 +10,16 @@ Combat sequence per round:
 Hit formula (per plan): 1d6 + attacker computer_accuracy - defender shield_value >= 6.
   - natural 6 base needed; computer makes hitting easier, shield makes it harder.
 
+Post-ship-combat sequence (Task 14):
+  - Population attack: surviving cannons fire at enemy population cubes (no shields).
+  - Sector claim: winning player places an influence disc on the sector if available.
+  - End-of-phase repair: all surviving ships restored to max HP.
+
+Multi-player battle ordering (Task 14):
+  - Sectors with ancients AND players: players fight ancients together first.
+  - After ancients cleared: surviving players fight each other by turn_order.
+  - 3+ players: sequential 1v1 battles until one player remains.
+
 Reputation tile rewards (rules-accurate, Task 13):
   - 1 reputation tile per enemy player ship destroyed.
   - 2 reputation tiles per Ancient or GCDS ship destroyed.
@@ -394,6 +404,437 @@ async def find_contested_hex_ids(game_id: int, db: AsyncSession) -> list[int]:
 
 
 # ---------------------------------------------------------------------------
+# Post-combat: population attack
+# ---------------------------------------------------------------------------
+
+async def attack_population_in_hex(
+    db: AsyncSession,
+    hex_tile_id: int,
+    winner_player_id: int,
+    survivor_stats: list[CombatShipStats],
+    log_entries: list[dict[str, Any]],
+) -> int:
+    """Attack enemy population cubes using the winner's surviving cannons.
+
+    Rules-accurate (Task 14):
+    - After winning ship combat, each surviving cannon fires at an enemy cube.
+    - Roll: 1d6 + computer >= 6 (no shields for population defense).
+    - Each hit removes one population cube and returns it to the former owner.
+    - Missiles do NOT attack population in standard rules.
+    Returns the number of cubes destroyed.
+    """
+    from app.models.planet_population import PlanetPopulation
+    from app.models.player_resources import PlayerResources
+
+    result = await db.execute(
+        select(PlanetPopulation).where(PlanetPopulation.hex_tile_id == hex_tile_id)
+    )
+    all_cubes = list(result.scalars().all())
+    enemy_cubes = [c for c in all_cubes if c.owner_player_id != winner_player_id]
+
+    if not enemy_cubes:
+        return 0
+
+    cubes_killed = 0
+    cube_idx = 0
+
+    for ship_stats in survivor_stats:
+        if ship_stats.current_hp <= 0:
+            continue
+        for weapon in ship_stats.weapons:
+            if weapon.fires_first:
+                continue  # missiles don't attack population
+            if cube_idx >= len(enemy_cubes):
+                break
+
+            target_cube = enemy_cubes[cube_idx]
+            roll, hit = roll_attack(ship_stats.computer_accuracy, 0)  # no shields
+
+            log_entries.append({
+                "event": "population_attack",
+                "ship_id": ship_stats.ship_id,
+                "target_player_id": target_cube.owner_player_id,
+                "planet_slot": target_cube.planet_slot,
+                "roll": roll,
+                "computer": ship_stats.computer_accuracy,
+                "hit": hit,
+            })
+
+            if hit:
+                res_result = await db.execute(
+                    select(PlayerResources).where(
+                        PlayerResources.player_id == target_cube.owner_player_id
+                    )
+                )
+                resources = res_result.scalar_one_or_none()
+                if resources is not None:
+                    cubes = dict(resources.population_cubes)
+                    cube_type = target_cube.population_type
+                    cubes[cube_type] = cubes.get(cube_type, 0) + 1
+                    resources.population_cubes = cubes
+
+                log_entries.append({
+                    "event": "population_cube_removed",
+                    "hex_tile_id": hex_tile_id,
+                    "planet_slot": target_cube.planet_slot,
+                    "owner_player_id": target_cube.owner_player_id,
+                    "cube_type": target_cube.population_type,
+                })
+
+                await db.delete(target_cube)
+                cubes_killed += 1
+                cube_idx += 1  # advance to next cube
+            # On a miss, try the same cube again with the next cannon
+
+    if cubes_killed > 0:
+        await db.flush()
+
+    return cubes_killed
+
+
+# ---------------------------------------------------------------------------
+# Post-combat: sector claim
+# ---------------------------------------------------------------------------
+
+async def claim_sector_after_combat(
+    db: AsyncSession,
+    hex_tile_id: int,
+    winner_player_id: int,
+    log_entries: list[dict[str, Any]],
+) -> bool:
+    """Claim the sector for the combat winner if they have an influence disc.
+
+    Rules-accurate (Task 14):
+    - If the winner already owns the sector, no change.
+    - If another player owns the sector, their disc is returned before claiming.
+    - The winner must have at least one available influence disc.
+    Returns True if the sector was claimed or transferred.
+    """
+    from app.models.player_resources import PlayerResources
+
+    result = await db.execute(select(HexTile).where(HexTile.id == hex_tile_id))
+    hex_tile = result.scalar_one_or_none()
+    if hex_tile is None:
+        return False
+
+    if hex_tile.owner_player_id == winner_player_id:
+        return False  # already owned by winner
+
+    res_result = await db.execute(
+        select(PlayerResources).where(PlayerResources.player_id == winner_player_id)
+    )
+    winner_resources = res_result.scalar_one_or_none()
+    if winner_resources is None:
+        return False
+
+    available_discs = (
+        winner_resources.influence_discs_total - winner_resources.influence_discs_used
+    )
+    if available_discs <= 0:
+        log_entries.append({
+            "event": "sector_claim_failed",
+            "hex_tile_id": hex_tile_id,
+            "winner_player_id": winner_player_id,
+            "reason": "no_influence_discs",
+        })
+        return False
+
+    # Return the previous owner's disc
+    previous_owner_id = hex_tile.owner_player_id
+    if previous_owner_id is not None:
+        prev_res_result = await db.execute(
+            select(PlayerResources).where(PlayerResources.player_id == previous_owner_id)
+        )
+        prev_resources = prev_res_result.scalar_one_or_none()
+        if prev_resources is not None:
+            prev_resources.influence_discs_used = max(
+                0, prev_resources.influence_discs_used - 1
+            )
+
+    hex_tile.owner_player_id = winner_player_id
+    winner_resources.influence_discs_used += 1
+
+    log_entries.append({
+        "event": "sector_claimed",
+        "hex_tile_id": hex_tile_id,
+        "winner_player_id": winner_player_id,
+        "previous_owner_id": previous_owner_id,
+    })
+
+    await db.flush()
+    return True
+
+
+# ---------------------------------------------------------------------------
+# End-of-phase: repair all surviving ships
+# ---------------------------------------------------------------------------
+
+async def repair_all_ships_after_combat(
+    game_id: int,
+    db: AsyncSession,
+) -> int:
+    """Restore all surviving ships to their maximum HP after the combat phase.
+
+    Called at the end of resolve_combat_for_game. Ships destroyed in combat
+    (hex_tile_id=None) are skipped. Returns the number of ships repaired.
+    """
+    result = await db.execute(
+        select(Ship).where(
+            Ship.game_id == game_id,
+            Ship.hex_tile_id.isnot(None),
+            Ship.hp_remaining > 0,
+        )
+    )
+    ships = list(result.scalars().all())
+
+    repaired = 0
+    for ship in ships:
+        if ship.is_ancient:
+            max_hp = 2 if ship.ship_type == "gcds" else 1
+        else:
+            try:
+                ship_type_def = get_ship_type(ship.ship_type)
+                base_hp = ship_type_def.base_hp
+            except KeyError:
+                base_hp = 1
+
+            extra_hp = 0
+            if ship.player_id is not None:
+                bp_result = await db.execute(
+                    select(ShipBlueprint).where(
+                        ShipBlueprint.player_id == ship.player_id,
+                        ShipBlueprint.ship_type == ship.ship_type,
+                    )
+                )
+                blueprint = bp_result.scalar_one_or_none()
+                if blueprint:
+                    for slot in blueprint.slots:
+                        if slot is None:
+                            continue
+                        try:
+                            comp = get_component(slot)
+                            if comp.category == ComponentCategory.hull:
+                                extra_hp += comp.extra_hp
+                        except KeyError:
+                            continue
+
+            max_hp = base_hp + extra_hp
+
+        if ship.hp_remaining < max_hp:
+            ship.hp_remaining = max_hp
+            repaired += 1
+
+    if repaired > 0:
+        await db.flush()
+
+    return repaired
+
+
+# ---------------------------------------------------------------------------
+# DB: run a single two-sided battle
+# ---------------------------------------------------------------------------
+
+async def _run_single_battle(
+    game_id: int,
+    hex_tile_id: int,
+    round_number: int,
+    side_a_ships: list[Ship],
+    side_b_ships: list[Ship],
+    db: AsyncSession,
+) -> CombatLog:
+    """Run one two-sided battle, persist results, and return a CombatLog record."""
+    side_a_stats = [await get_ship_combat_stats(s, db) for s in side_a_ships]
+    side_b_stats = [await get_ship_combat_stats(s, db) for s in side_b_ships]
+
+    log_entries = run_full_combat(side_a_stats, side_b_stats)
+
+    # Determine attacker (first player in side_a)
+    attacker_id: int | None = None
+    for stats in side_a_stats:
+        if stats.player_id is not None:
+            attacker_id = stats.player_id
+            break
+
+    # Determine winner player_id
+    a_survivors = [s for s in side_a_stats if s.current_hp > 0]
+    b_survivors = [s for s in side_b_stats if s.current_hp > 0]
+
+    winner_player_id: int | None = None
+    if a_survivors and not b_survivors:
+        for s in a_survivors:
+            if s.player_id is not None:
+                winner_player_id = s.player_id
+                break
+    elif b_survivors and not a_survivors:
+        for s in b_survivors:
+            if s.player_id is not None:
+                winner_player_id = s.player_id
+                break
+
+    await _apply_combat_results(
+        side_a_stats=side_a_stats,
+        side_b_stats=side_b_stats,
+        side_a_ships=side_a_ships,
+        side_b_ships=side_b_ships,
+        db=db,
+        game_id=game_id,
+    )
+
+    combat_log = CombatLog(
+        game_id=game_id,
+        hex_tile_id=hex_tile_id,
+        round_number=round_number,
+        attacker_id=attacker_id,
+        winner_player_id=winner_player_id,
+        log_entries=log_entries,
+    )
+    db.add(combat_log)
+    await db.flush()
+    return combat_log
+
+
+# ---------------------------------------------------------------------------
+# DB: resolve all combat for a single hex sector
+# ---------------------------------------------------------------------------
+
+async def _resolve_combat_at_hex(
+    game_id: int,
+    hex_tile_id: int,
+    round_number: int,
+    db: AsyncSession,
+) -> list[CombatLog]:
+    """Resolve all battles in one hex sector. Returns list of CombatLog records.
+
+    Battle ordering (Task 14):
+    1. All players fight ancients together (if ancients present).
+    2. Surviving players fight each other 1v1 sorted by player_id ascending.
+    3. After final battle: population attack + sector claim by winner.
+    """
+    result = await db.execute(
+        select(Ship).where(Ship.game_id == game_id, Ship.hex_tile_id == hex_tile_id)
+    )
+    ships = list(result.scalars().all())
+
+    player_ships: dict[int, list[Ship]] = {}
+    ancient_ships: list[Ship] = []
+    for ship in ships:
+        if ship.is_ancient:
+            ancient_ships.append(ship)
+        elif ship.player_id is not None:
+            player_ships.setdefault(ship.player_id, []).append(ship)
+
+    combat_logs: list[CombatLog] = []
+
+    # --- Phase 1: All players vs Ancients ---
+    if ancient_ships:
+        all_player_ships = [s for pid_ships in player_ships.values() for s in pid_ships]
+        if all_player_ships:
+            log = await _run_single_battle(
+                game_id=game_id,
+                hex_tile_id=hex_tile_id,
+                round_number=round_number,
+                side_a_ships=all_player_ships,
+                side_b_ships=ancient_ships,
+                db=db,
+            )
+            combat_logs.append(log)
+
+            # Reload surviving player ships after fighting ancients
+            result = await db.execute(
+                select(Ship).where(
+                    Ship.game_id == game_id,
+                    Ship.hex_tile_id == hex_tile_id,
+                    Ship.is_ancient == False,  # noqa: E712
+                )
+            )
+            surviving = list(result.scalars().all())
+            player_ships = {}
+            for ship in surviving:
+                if ship.player_id is not None:
+                    player_ships.setdefault(ship.player_id, []).append(ship)
+
+    # --- Phase 2: Player vs Player (sequential 1v1 by player_id order) ---
+    player_ids = sorted(player_ships.keys())
+    while len(player_ids) >= 2:
+        pid_a = player_ids[0]
+        pid_b = player_ids[1]
+        ships_a = player_ships.get(pid_a, [])
+        ships_b = player_ships.get(pid_b, [])
+
+        if not ships_a or not ships_b:
+            # One side has no ships; remove them and continue
+            if not ships_a:
+                player_ids.remove(pid_a)
+            else:
+                player_ids.remove(pid_b)
+            continue
+
+        log = await _run_single_battle(
+            game_id=game_id,
+            hex_tile_id=hex_tile_id,
+            round_number=round_number,
+            side_a_ships=ships_a,
+            side_b_ships=ships_b,
+            db=db,
+        )
+        combat_logs.append(log)
+
+        # Reload surviving player ships after each 1v1
+        result = await db.execute(
+            select(Ship).where(
+                Ship.game_id == game_id,
+                Ship.hex_tile_id == hex_tile_id,
+                Ship.is_ancient == False,  # noqa: E712
+            )
+        )
+        surviving = list(result.scalars().all())
+        player_ships = {}
+        for ship in surviving:
+            if ship.player_id is not None:
+                player_ships.setdefault(ship.player_id, []).append(ship)
+        player_ids = sorted(player_ships.keys())
+
+    # --- Post-combat: population attack + sector claim ---
+    result = await db.execute(
+        select(Ship).where(
+            Ship.game_id == game_id,
+            Ship.hex_tile_id == hex_tile_id,
+            Ship.is_ancient == False,  # noqa: E712
+        )
+    )
+    final_player_ships = list(result.scalars().all())
+    surviving_player_ids = {s.player_id for s in final_player_ships if s.player_id}
+
+    if len(surviving_player_ids) == 1:
+        winner_player_id = next(iter(surviving_player_ids))
+        winner_ship_objs = [s for s in final_player_ships if s.player_id == winner_player_id]
+        winner_stats = [await get_ship_combat_stats(s, db) for s in winner_ship_objs]
+
+        post_log_entries: list[dict[str, Any]] = []
+
+        await attack_population_in_hex(
+            db=db,
+            hex_tile_id=hex_tile_id,
+            winner_player_id=winner_player_id,
+            survivor_stats=winner_stats,
+            log_entries=post_log_entries,
+        )
+
+        await claim_sector_after_combat(
+            db=db,
+            hex_tile_id=hex_tile_id,
+            winner_player_id=winner_player_id,
+            log_entries=post_log_entries,
+        )
+
+        # Append post-combat events to the last combat log
+        if post_log_entries and combat_logs:
+            combat_logs[-1].log_entries = list(combat_logs[-1].log_entries) + post_log_entries
+
+    return combat_logs
+
+
+# ---------------------------------------------------------------------------
 # DB: resolve all combat for a game (called from turn_engine)
 # ---------------------------------------------------------------------------
 
@@ -402,77 +843,20 @@ async def resolve_combat_for_game(
     round_number: int,
     db: AsyncSession,
 ) -> list[CombatLog]:
-    """Find all contested hexes and resolve combat in each.
+    """Find all contested hexes, resolve combat in each, then repair all ships.
 
-    Returns the list of CombatLog records created.
     Called by turn_engine when advancing from combat phase to upkeep.
+    Returns the list of CombatLog records created.
     """
     contested_hex_ids = await find_contested_hex_ids(game_id, db)
     combat_logs: list[CombatLog] = []
 
     for hex_tile_id in contested_hex_ids:
-        result = await db.execute(
-            select(Ship).where(Ship.game_id == game_id, Ship.hex_tile_id == hex_tile_id)
-        )
-        ships = list(result.scalars().all())
+        logs = await _resolve_combat_at_hex(game_id, hex_tile_id, round_number, db)
+        combat_logs.extend(logs)
 
-        # Split into player factions and ancient faction
-        player_ships: dict[int, list[Ship]] = {}
-        ancient_ships: list[Ship] = []
-        for ship in ships:
-            if ship.is_ancient:
-                ancient_ships.append(ship)
-            elif ship.player_id is not None:
-                player_ships.setdefault(ship.player_id, []).append(ship)
-
-        # Determine matchups: player vs ancient first, then player vs player
-        matchups: list[tuple[list[Ship], list[Ship]]] = []
-        player_ids = list(player_ships.keys())
-
-        if ancient_ships:
-            # Each player fights the ancients (if multiple players, they fight together)
-            all_player_ships = [s for pid_ships in player_ships.values() for s in pid_ships]
-            if all_player_ships:
-                matchups.append((all_player_ships, ancient_ships))
-
-        elif len(player_ids) >= 2:
-            # Player vs player: pair up the factions (first two for simplicity)
-            matchups.append((player_ships[player_ids[0]], player_ships[player_ids[1]]))
-
-        for side_a_ships, side_b_ships in matchups:
-            # Compute combat stats for all ships
-            side_a_stats = [await get_ship_combat_stats(s, db) for s in side_a_ships]
-            side_b_stats = [await get_ship_combat_stats(s, db) for s in side_b_ships]
-
-            log_entries = run_full_combat(side_a_stats, side_b_stats)
-
-            # Determine attacker (first player in side_a or None)
-            attacker_id: int | None = None
-            for stats in side_a_stats:
-                if stats.player_id is not None:
-                    attacker_id = stats.player_id
-                    break
-
-            # Apply combat results back to DB ships and award reputation tiles
-            await _apply_combat_results(
-                side_a_stats=side_a_stats,
-                side_b_stats=side_b_stats,
-                side_a_ships=side_a_ships,
-                side_b_ships=side_b_ships,
-                db=db,
-                game_id=game_id,
-            )
-
-            # Create CombatLog
-            combat_log = CombatLog(
-                game_id=game_id,
-                hex_tile_id=hex_tile_id,
-                round_number=round_number,
-                attacker_id=attacker_id,
-                log_entries=log_entries,
-            )
-            db.add(combat_log)
-            combat_logs.append(combat_log)
+    # End-of-phase repair: restore all surviving ships to max HP
+    await repair_all_ships_after_combat(game_id, db)
 
     await db.flush()
     return combat_logs

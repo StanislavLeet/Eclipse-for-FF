@@ -11,7 +11,9 @@ class CombatLog(Base):
 
     One row per (game_id, hex_tile_id, round_number) combat encounter.
     attacker_id is the player_id who initiated combat (None for ancient-only).
-    log_entries is a JSON list of dicts describing each shot, damage event, etc.
+    winner_player_id is the player who won the battle (None for draws).
+    log_entries is a JSON list of dicts describing every shot, damage event,
+    population attack, and sector claim for frontend replay and debugging.
     """
 
     __tablename__ = "combat_logs"
@@ -27,5 +29,9 @@ class CombatLog(Base):
     attacker_id: Mapped[int | None] = mapped_column(
         ForeignKey("players.id"), nullable=True
     )
-    # List of event dicts: shots, damage, ship destruction, VP awards
+    # Player who won the combat (None for draws or ancient-only outcomes)
+    winner_player_id: Mapped[int | None] = mapped_column(
+        ForeignKey("players.id"), nullable=True, default=None
+    )
+    # List of event dicts: shots, damage, ship destruction, population attacks, sector claims
     log_entries: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
