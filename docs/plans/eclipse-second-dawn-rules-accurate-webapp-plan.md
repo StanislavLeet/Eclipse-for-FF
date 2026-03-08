@@ -349,14 +349,14 @@ with email notifications. Private use among friends and family.
 - Create: `frontend/diplomacy_panel.js`
 - Create: `tests/frontend/test_game_ui.js`
 
-- [ ] Render player economy, technologies, blueprints, faction info, turn order, action cost tracks, and action/reaction token state
-- [ ] Implement action selection and confirmation flows for Explore, Influence, Build, Research, Move, Upgrade, and Pass
-- [ ] Implement diplomacy UI for ambassador exchange state, break-diplomacy actions, and traitor-token visibility
-- [ ] Implement combat resolution UI using the backend combat log and reputation/discovery reward flow
-- [ ] Implement final and in-progress scoring panels using the new scoring breakdown model
-- [ ] Implement lobby UI updates for faction selection and game-start validation
-- [ ] Write frontend tests: action flow, diplomacy flow, combat log rendering, scoring panel rendering, lobby validation
-- [ ] Run test suite - must pass before task 20
+- [x] Render player economy, technologies, blueprints, faction info, turn order, action cost tracks, and action/reaction token state
+- [x] Implement action selection and confirmation flows for Explore, Influence, Build, Research, Move, Upgrade, and Pass
+- [x] Implement diplomacy UI for ambassador exchange state, break-diplomacy actions, and traitor-token visibility
+- [x] Implement combat resolution UI using the backend combat log and reputation/discovery reward flow
+- [x] Implement final and in-progress scoring panels using the new scoring breakdown model
+- [x] Implement lobby UI updates for faction selection and game-start validation
+- [x] Write frontend tests: action flow, diplomacy flow, combat log rendering, scoring panel rendering, lobby validation
+- [x] Run test suite - must pass before task 20
 
 ### Task 20: Full Playthrough Verification, Bug Fix Pass, and Release Hardening
 

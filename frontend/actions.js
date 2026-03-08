@@ -1,19 +1,19 @@
 // Eclipse: Second Dawn - Actions Module
-// Manages action tile UI, confirmation dialogs, combat log, and turn notifications.
+// Manages action tile UI, confirmation dialogs, and turn notifications.
 
 const Actions = (() => {
-    // All player action types in activation phase order.
+    // All player action types in Action phase order.
     const ACTION_TYPES = ['EXPLORE', 'INFLUENCE', 'BUILD', 'RESEARCH', 'MOVE', 'UPGRADE', 'PASS'];
 
     // Short descriptions shown as tooltips on action tiles.
     const ACTION_DESCRIPTIONS = {
-        EXPLORE: 'Move a ship into an unexplored hex to reveal it',
-        INFLUENCE: 'Claim a system by placing an influence disc',
-        BUILD: 'Spend materials to construct new ships or structures',
-        RESEARCH: 'Spend science to acquire a new technology',
-        MOVE: 'Move ships through wormhole-connected hexes',
-        UPGRADE: 'Modify a ship blueprint with new components',
-        PASS: 'End your activation-phase turns for this round',
+        EXPLORE:   'Send a ship into an unexplored hex to reveal and draw a discovery tile',
+        INFLUENCE: 'Claim an explored sector by placing an influence disc from your supply',
+        BUILD:     'Spend materials to construct new ships at your homeworld or starbases',
+        RESEARCH:  'Spend science to acquire a technology from the market row',
+        MOVE:      'Move your ships through wormhole-connected sectors',
+        UPGRADE:   'Modify a ship blueprint with new components',
+        PASS:      'End your Action phase turns for this round and flip your token',
     };
 
     let _selectedAction = null;
@@ -23,7 +23,14 @@ const Actions = (() => {
     // Action tiles panel
     // ---------------------------------------------------------------------------
 
-    function renderActionTiles(isMyTurn) {
+    /**
+     * Render the action selection tiles with escalating influence-disc costs.
+     *
+     * @param {boolean} isMyTurn     - True when this player is the active player
+     * @param {Object}  [costs]      - Map of lower-case action name -> disc cost for next use
+     * @param {string}  [tokenState] - "action" | "passed" | "reaction"
+     */
+    function renderActionTiles(isMyTurn, costs, tokenState) {
         const el = document.getElementById('action-tiles');
         if (!el) return;
 
@@ -32,15 +39,25 @@ const Actions = (() => {
             return;
         }
 
+        const tokenLabel = tokenState === 'passed'
+            ? '<div class="token-state passed-token">Token: PASSED</div>'
+            : '<div class="token-state action-token">Token: ACTION</div>';
+
         const tiles = ACTION_TYPES.map(function (action) {
             const selected = _selectedAction === action ? ' selected' : '';
             const desc = ACTION_DESCRIPTIONS[action] || '';
+            const costVal = (action !== 'PASS' && costs && costs[action.toLowerCase()] !== undefined)
+                ? costs[action.toLowerCase()]
+                : (action === 'PASS' ? 0 : 1);
+            const costLabel = action !== 'PASS'
+                ? '<span class="action-cost">' + costVal + ' disc' + (costVal !== 1 ? 's' : '') + '</span>'
+                : '';
             return '<button class="action-tile' + selected + '" data-action="' + action + '" title="' + desc + '">' +
-                action +
+                '<span class="action-name">' + action + '</span>' + costLabel +
                 '</button>';
         }).join('');
 
-        el.innerHTML = '<h3>Actions</h3><div class="action-tiles-grid">' + tiles + '</div>';
+        el.innerHTML = '<h3>Actions</h3>' + tokenLabel + '<div class="action-tiles-grid">' + tiles + '</div>';
 
         el.querySelectorAll('.action-tile').forEach(function (btn) {
             btn.addEventListener('click', function () { selectAction(btn.dataset.action); });
@@ -262,22 +279,13 @@ const Actions = (() => {
 
         switch (actionType) {
             case 'MOVE':
-                showConfirmDialog('MOVE', { target_hex_id: tile.id },
-                    'Move Ships',
-                    'Move ships to (' + tile.q + ', ' + tile.r + ')?',
-                    null);
+                showMoveDialog(tile);
                 break;
             case 'EXPLORE':
-                showConfirmDialog('EXPLORE', { hex_tile_id: tile.id },
-                    'Explore Hex',
-                    'Send ships to explore (' + tile.q + ', ' + tile.r + ')?',
-                    null);
+                showExploreDialog(tile);
                 break;
             case 'INFLUENCE':
-                showConfirmDialog('INFLUENCE', { hex_tile_id: tile.id },
-                    'Claim System',
-                    'Claim system at (' + tile.q + ', ' + tile.r + ')?',
-                    null);
+                showInfluenceDialog(tile);
                 break;
             case 'BUILD':
                 showBuildDialog();
@@ -291,6 +299,61 @@ const Actions = (() => {
             default:
                 break;
         }
+    }
+
+    // EXPLORE dialog: select the ship to send and confirm target hex
+    function showExploreDialog(tile) {
+        const extra =
+            '<div class="dialog-field">' +
+                '<label for="explore-ship-id">Ship ID</label>' +
+                '<input type="number" id="explore-ship-id" data-field="ship_id" min="1" placeholder="Ship ID">' +
+            '</div>' +
+            '<div class="dialog-field">' +
+                '<label>Target Hex</label>' +
+                '<span class="dialog-info">(' + tile.q + ', ' + tile.r + ') – Tile #' + tile.id + '</span>' +
+            '</div>';
+        showConfirmDialog('EXPLORE', { target_hex_id: tile.id },
+            'Explore Hex',
+            'Send a ship to explore this sector and draw a discovery tile.',
+            extra);
+    }
+
+    // MOVE dialog: select ship, target hex carries through
+    function showMoveDialog(tile) {
+        const extra =
+            '<div class="dialog-field">' +
+                '<label for="move-ship-id">Ship ID</label>' +
+                '<input type="number" id="move-ship-id" data-field="ship_id" min="1" placeholder="Ship ID">' +
+            '</div>' +
+            '<div class="dialog-field">' +
+                '<label>Destination</label>' +
+                '<span class="dialog-info">(' + tile.q + ', ' + tile.r + ') – Tile #' + tile.id + '</span>' +
+            '</div>' +
+            '<div class="dialog-field">' +
+                '<label for="move-path">Path (tile IDs, comma-separated)</label>' +
+                '<input type="text" id="move-path" data-field="path_csv" placeholder="e.g. 5,12,23">' +
+            '</div>';
+        showConfirmDialog('MOVE', { target_hex_id: tile.id },
+            'Move Ships',
+            'Move a ship along a wormhole-connected path.',
+            extra);
+    }
+
+    // INFLUENCE dialog: claim sector or colonize a planet slot
+    function showInfluenceDialog(tile) {
+        const extra =
+            '<div class="dialog-field">' +
+                '<label>Target Sector</label>' +
+                '<span class="dialog-info">(' + tile.q + ', ' + tile.r + ') – Tile #' + tile.id + '</span>' +
+            '</div>' +
+            '<div class="dialog-field">' +
+                '<label for="influence-planet-slot">Planet Slot (leave empty to claim sector)</label>' +
+                '<input type="number" id="influence-planet-slot" data-field="planet_slot" min="0" placeholder="Optional">' +
+            '</div>';
+        showConfirmDialog('INFLUENCE', { hex_tile_id: tile.id },
+            'Influence / Claim',
+            'Place an influence disc to claim this sector or colonize a planet slot.',
+            extra);
     }
 
     // ---------------------------------------------------------------------------
@@ -371,6 +434,9 @@ const Actions = (() => {
         showBuildDialog,
         showResearchDialog,
         showUpgradeDialog,
+        showExploreDialog,
+        showMoveDialog,
+        showInfluenceDialog,
         closeDialog,
         renderCombatLog,
         showTurnBanner,

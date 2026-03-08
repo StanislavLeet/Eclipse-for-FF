@@ -120,6 +120,53 @@ const EclipseAPI = (() => {
         return request(`/games/${gameId}/actions`);
     }
 
+    // Diplomacy endpoints
+    async function getDiplomacy(gameId) {
+        return request(`/games/${gameId}/diplomacy`);
+    }
+
+    async function getPlayerDiplomacy(gameId, playerId) {
+        return request(`/games/${gameId}/diplomacy/player/${playerId}`);
+    }
+
+    async function getDiplomacyVP(gameId, playerId) {
+        return request(`/games/${gameId}/diplomacy/player/${playerId}/vp`);
+    }
+
+    async function proposeDiplomacy(gameId, targetPlayerId, roundNumber) {
+        return request(`/games/${gameId}/diplomacy/propose`, {
+            method: 'POST',
+            body: JSON.stringify({ target_player_id: targetPlayerId, round_number: roundNumber || 1 }),
+        });
+    }
+
+    async function acceptDiplomacy(gameId, relationId, roundNumber) {
+        return request(`/games/${gameId}/diplomacy/${relationId}/accept`, {
+            method: 'POST',
+            body: JSON.stringify({ round_number: roundNumber || 1 }),
+        });
+    }
+
+    async function breakDiplomacy(gameId, relationId, roundNumber) {
+        return request(`/games/${gameId}/diplomacy/${relationId}/break`, {
+            method: 'POST',
+            body: JSON.stringify({ round_number: roundNumber || 1 }),
+        });
+    }
+
+    // Combat endpoints
+    async function getCombatLogs(gameId, round) {
+        const qs = round != null ? `?round=${round}` : '';
+        return request(`/games/${gameId}/combat/logs${qs}`);
+    }
+
+    async function retreatShip(gameId, shipId, targetHexId) {
+        return request(`/games/${gameId}/combat/retreat`, {
+            method: 'POST',
+            body: JSON.stringify({ ship_id: shipId, target_hex_id: targetHexId }),
+        });
+    }
+
     // Health
     async function health() {
         return request('/health');
@@ -145,6 +192,14 @@ const EclipseAPI = (() => {
         getTechnologies,
         submitAction,
         getActions,
+        getDiplomacy,
+        getPlayerDiplomacy,
+        getDiplomacyVP,
+        proposeDiplomacy,
+        acceptDiplomacy,
+        breakDiplomacy,
+        getCombatLogs,
+        retreatShip,
         health,
     };
 })();

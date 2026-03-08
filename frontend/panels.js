@@ -16,13 +16,16 @@ const Panels = (() => {
 
         try {
             const data = await EclipseAPI.getResources(gameId, playerId);
-            const money = data.money ?? 0;
-            const science = data.science ?? 0;
-            const materials = data.materials ?? 0;
+            const money      = data.money     ?? 0;
+            const science    = data.science   ?? 0;
+            const materials  = data.materials ?? 0;
             const population = data.population_cubes ?? 0;
+            const discTotal  = data.influence_discs_total ?? '?';
+            const discUsed   = data.influence_discs_used  ?? 0;
+            const discAvail  = (typeof discTotal === 'number') ? (discTotal - discUsed) : '?';
 
             el.innerHTML =
-                '<h3>Resources</h3>' +
+                '<h3>Economy</h3>' +
                 '<div class="resource-grid">' +
                     '<div class="resource-item">' +
                         '<span class="resource-label">Money</span>' +
@@ -40,10 +43,48 @@ const Panels = (() => {
                         '<span class="resource-label">Population</span>' +
                         '<span class="resource-value population">' + population + '</span>' +
                     '</div>' +
+                    '<div class="resource-item">' +
+                        '<span class="resource-label">Influence Discs</span>' +
+                        '<span class="resource-value influence">' + discAvail + ' / ' + discTotal + '</span>' +
+                    '</div>' +
                 '</div>';
         } catch (_err) {
             el.innerHTML = '<p class="panel-error">Resources unavailable</p>';
         }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Faction Info Panel
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Render faction information for the current player.
+     * @param {Object} faction - Faction data object (name, abilities, bonus_vp_description, etc.)
+     */
+    function renderFactionInfo(faction) {
+        const el = document.getElementById('faction-info');
+        if (!el) return;
+
+        if (!faction) {
+            el.innerHTML = '<p class="panel-empty">No faction selected</p>';
+            return;
+        }
+
+        const name = escapeHtml(faction.name || faction.faction_id || 'Unknown');
+        const abilities = Array.isArray(faction.abilities)
+            ? faction.abilities.map(function (a) {
+                return '<li>' + escapeHtml(String(a)) + '</li>';
+              }).join('')
+            : '';
+        const bonusVp = faction.bonus_vp_description
+            ? '<div class="faction-bonus">End-game bonus: ' + escapeHtml(faction.bonus_vp_description) + '</div>'
+            : '';
+
+        el.innerHTML =
+            '<h3>Faction</h3>' +
+            '<div class="faction-name">' + name + '</div>' +
+            (abilities ? '<ul class="faction-abilities">' + abilities + '</ul>' : '') +
+            bonusVp;
     }
 
     // ---------------------------------------------------------------------------
@@ -147,7 +188,8 @@ const Panels = (() => {
 
         try {
             const data = await EclipseAPI.getScores(gameId);
-            const scores = Array.isArray(data) ? data : (data.scores || []);
+            // API returns { game_id, game_status, winner_player_id, players: [...] }
+            const scores = data.players || (Array.isArray(data) ? data : []);
 
             if (scores.length === 0) {
                 el.innerHTML = '<h3>VP Standings</h3><p class="panel-empty">No scores yet</p>';
@@ -155,16 +197,27 @@ const Panels = (() => {
             }
 
             const sorted = scores.slice().sort(function (a, b) {
-                return (b.total_vp || 0) - (a.total_vp || 0);
+                return (b.vp_count || 0) - (a.vp_count || 0);
             });
 
             const items = sorted.map(function (s, i) {
-                const name = escapeHtml(s.username || ('Player ' + (i + 1)));
-                const vp = s.total_vp || 0;
+                const name = escapeHtml(s.username || s.species || ('Player ' + (i + 1)));
+                const vp = s.vp_count || 0;
+                const breakdown = s.vp_breakdown || {};
+                const parts = Object.entries(breakdown)
+                    .filter(function (kv) { return kv[1] > 0; })
+                    .map(function (kv) {
+                        return escapeHtml(kv[0].replace(/_/g, ' ')) + ': ' + kv[1];
+                    })
+                    .join(', ');
+                const breakdownHtml = parts
+                    ? '<div class="score-breakdown">' + parts + '</div>'
+                    : '';
                 return '<div class="score-item rank-' + (i + 1) + '">' +
                     '<span class="score-rank">' + (i + 1) + '.</span>' +
                     '<span class="score-name">' + name + '</span>' +
                     '<span class="score-vp">' + vp + ' VP</span>' +
+                    breakdownHtml +
                     '</div>';
             }).join('');
 
@@ -221,6 +274,7 @@ const Panels = (() => {
     return {
         refresh,
         renderResources,
+        renderFactionInfo,
         renderTechnologies,
         renderBlueprints,
         renderTurnOrder,
