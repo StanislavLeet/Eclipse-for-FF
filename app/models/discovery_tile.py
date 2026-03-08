@@ -13,6 +13,13 @@ class DiscoveryTile(Base):
     captured via the draw_order column).  When a player explores a sector,
     the next undrawn tile (lowest draw_order) is marked is_drawn and linked
     to the hex that triggered the draw.
+
+    Resolution tracking:
+    - is_resolved: True when the tile's effect has been fully applied.
+    - resolution_effect: Which effect type was applied (mirrors template effect_type).
+    - vp_awarded: VP this tile directly contributed (orbital = 1 VP).
+    - resolution_stored_part_id: For graviton_source tiles held pending blueprint
+      installation; stores the component ID string until the player installs it.
     """
 
     __tablename__ = "discovery_tiles"
@@ -31,4 +38,14 @@ class DiscoveryTile(Base):
     # Which hex tile triggered the draw (null until drawn)
     hex_tile_id: Mapped[int | None] = mapped_column(
         ForeignKey("hex_tiles.id"), nullable=True, default=None
+    )
+    # Resolution tracking
+    is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Effect type applied (mirrors static template, stored for audit trail)
+    resolution_effect: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    # VP awarded by this tile (orbital = 1, most = 0)
+    vp_awarded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # For graviton_source: component ID stored awaiting blueprint installation
+    resolution_stored_part_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, default=None
     )

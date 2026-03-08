@@ -25,6 +25,7 @@ Discovery deck:
 - Initialized at game start (shuffled list of all templates).
 - On EXPLORE, the lowest draw_order undrawn tile is drawn.
 - The tile's effect is immediately applied to the player's resources/VP.
+- Discovery logic is delegated to discovery_service.
 
 Wormhole generator exceptions:
 - Future technology effects (e.g. Warp Portal) can bypass the wormhole
@@ -33,153 +34,30 @@ Wormhole generator exceptions:
   aligned wormhole connection.
 """
 
-import random
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.data.discovery_tiles import DISCOVERY_TILE_TEMPLATES, get_discovery_tile
 from app.data.system_tiles import ALL_TILES
-from app.models.discovery_tile import DiscoveryTile
 from app.models.hex_tile import HexTile
-from app.models.player import Player
 from app.models.ship import Ship
 from app.models.system import System
+from app.services.discovery_service import (
+    apply_discovery_effect,
+    draw_discovery_tile,
+    initialize_discovery_deck,
+)
 from app.services.movement_service import are_hexes_wormhole_connected
-from app.services.resource_service import get_player_resources, use_influence_disc
+from app.services.resource_service import use_influence_disc
 
-
-# ---------------------------------------------------------------------------
-# Discovery deck initialization
-# ---------------------------------------------------------------------------
-
-async def initialize_discovery_deck(db: AsyncSession, game_id: int) -> list[DiscoveryTile]:
-    """Create a shuffled discovery deck for a game.
-
-    One DiscoveryTile row per template, with a random draw_order assigned.
-    Called from game_service.start_game.
-    """
-    templates = list(DISCOVERY_TILE_TEMPLATES)
-    random.shuffle(templates)
-
-    tiles: list[DiscoveryTile] = []
-    for order, template in enumerate(templates):
-        tile = DiscoveryTile(
-            game_id=game_id,
-            discovery_template_id=template.discovery_id,
-            draw_order=order,
-            is_drawn=False,
-        )
-        db.add(tile)
-        tiles.append(tile)
-
-    await db.flush()
-    return tiles
-
-
-# ---------------------------------------------------------------------------
-# Drawing a discovery tile
-# ---------------------------------------------------------------------------
-
-async def draw_discovery_tile(
-    db: AsyncSession,
-    game_id: int,
-    player_id: int,
-    hex_tile_id: int,
-) -> DiscoveryTile | None:
-    """Draw the next discovery tile from the deck and record the draw.
-
-    Returns the DiscoveryTile row (with template ID filled in), or None if the
-    deck is exhausted.
-    """
-    result = await db.execute(
-        select(DiscoveryTile)
-        .where(
-            DiscoveryTile.game_id == game_id,
-            DiscoveryTile.is_drawn == False,  # noqa: E712
-        )
-        .order_by(DiscoveryTile.draw_order)
-        .limit(1)
-    )
-    tile = result.scalar_one_or_none()
-    if tile is None:
-        return None  # deck exhausted
-
-    tile.is_drawn = True
-    tile.drawn_by_player_id = player_id
-    tile.hex_tile_id = hex_tile_id
-    await db.flush()
-    return tile
-
-
-# ---------------------------------------------------------------------------
-# Applying discovery effects
-# ---------------------------------------------------------------------------
-
-async def apply_discovery_effect(
-    db: AsyncSession,
-    player_id: int,
-    discovery_tile: DiscoveryTile,
-    game_id: int,
-) -> dict:
-    """Apply the effect of a drawn discovery tile to the player.
-
-    Returns a dict describing what happened.
-    """
-    template = get_discovery_tile(discovery_tile.discovery_template_id)
-    resources = await get_player_resources(player_id, db)
-
-    effect_summary: dict = {
-        "discovery_id": template.discovery_id,
-        "name": template.name,
-        "effect_type": template.effect_type,
-        "effect_value": template.effect_value,
-    }
-
-    if template.effect_type == "money" and resources is not None:
-        resources.money += template.effect_value
-        await db.flush()
-
-    elif template.effect_type == "science" and resources is not None:
-        resources.science += template.effect_value
-        await db.flush()
-
-    elif template.effect_type == "materials" and resources is not None:
-        resources.materials += template.effect_value
-        await db.flush()
-
-    elif template.effect_type == "orbital":
-        # Orbital markers score their vp_value at game end; award immediately.
-        result = await db.execute(
-            select(Player).where(Player.id == player_id)
-        )
-        player = result.scalar_one_or_none()
-        if player is not None:
-            player.vp_count += template.vp_value
-            await db.flush()
-
-    elif template.effect_type == "ancient_cruiser":
-        # Place an ancient cruiser on the explored hex, now owned by the player.
-        # (The "ancient cruiser" discovery gives you a derelict ship to use.)
-        # We place it as a non-ancient ship type "cruiser" owned by the player,
-        # since the player has reprogrammed/claimed it.
-        hex_tile_id = discovery_tile.hex_tile_id
-        if hex_tile_id is not None:
-            cruiser = Ship(
-                game_id=game_id,
-                player_id=player_id,
-                ship_type="cruiser",
-                hex_tile_id=hex_tile_id,
-                hp_remaining=1,
-                is_ancient=False,
-            )
-            db.add(cruiser)
-            await db.flush()
-            effect_summary["ship_placed"] = True
-
-    # "empty" — no effect
-
-    return effect_summary
+# Re-export for any callers that imported directly from this module.
+__all__ = [
+    "initialize_discovery_deck",
+    "draw_discovery_tile",
+    "apply_discovery_effect",
+    "execute_explore",
+    "execute_influence",
+    "get_full_map",
+]
 
 
 # ---------------------------------------------------------------------------

@@ -10,7 +10,11 @@ Combat sequence per round:
 Hit formula (per plan): 1d6 + attacker computer_accuracy - defender shield_value >= 6.
   - natural 6 base needed; computer makes hitting easier, shield makes it harder.
 
-VP: 1 VP per enemy player ship destroyed; 2 VP per ancient/GCDS ship destroyed.
+Reputation tile rewards (rules-accurate, Task 13):
+  - 1 reputation tile per enemy player ship destroyed.
+  - 2 reputation tiles per Ancient or GCDS ship destroyed.
+  Reputation tiles replace direct VP-per-kill scoring.  Their VP values are
+  revealed only at end-game scoring.
 GCDS: special ancient ship (ship_type="gcds") with powerful weapon and shield stats.
 """
 
@@ -26,7 +30,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.data.ship_parts import ComponentCategory, get_component, get_ship_type
 from app.models.combat_log import CombatLog
 from app.models.hex_tile import HexTile
-from app.models.player import Player
 from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
 
@@ -324,15 +327,33 @@ def run_full_combat(
 
 
 # ---------------------------------------------------------------------------
-# VP calculation helpers
+# Reputation tile reward helpers
 # ---------------------------------------------------------------------------
+
+def count_reputation_tiles_for_kills(destroyed_ships: list[CombatShipStats]) -> int:
+    """Count reputation tiles earned for destroying ships.
+
+    Rules-accurate (Task 13):
+    - 1 reputation tile per enemy player ship destroyed.
+    - 2 reputation tiles per Ancient or GCDS ship destroyed.
+    """
+    count = 0
+    for ship in destroyed_ships:
+        if ship.is_ancient:
+            count += 2
+        else:
+            count += 1
+    return count
+
 
 def calculate_vp_for_kills(
     destroyed_ships: list[CombatShipStats],
     winner_player_id: int | None,
 ) -> int:
-    """Calculate VP earned by the winner for destroying enemy ships.
+    """Legacy helper kept for backward compatibility.
 
+    New code should use reputation tile draws instead of direct VP.
+    Returns the equivalent flat VP for reference/testing.
     1 VP per player ship destroyed; 2 VP per ancient/GCDS ship destroyed.
     """
     vp = 0
@@ -432,13 +453,14 @@ async def resolve_combat_for_game(
                     attacker_id = stats.player_id
                     break
 
-            # Apply combat results back to DB ships and award VP
+            # Apply combat results back to DB ships and award reputation tiles
             await _apply_combat_results(
                 side_a_stats=side_a_stats,
                 side_b_stats=side_b_stats,
                 side_a_ships=side_a_ships,
                 side_b_ships=side_b_ships,
                 db=db,
+                game_id=game_id,
             )
 
             # Create CombatLog
@@ -462,43 +484,39 @@ async def _apply_combat_results(
     side_a_ships: list[Ship],
     side_b_ships: list[Ship],
     db: AsyncSession,
+    game_id: int,
 ) -> None:
-    """Update ships in DB based on combat outcomes and award VP."""
+    """Update ships in DB based on combat outcomes.
+
+    Awards reputation tiles to surviving players instead of direct VP (Task 13).
+    - 1 reputation tile per enemy player ship destroyed.
+    - 2 reputation tiles per Ancient or GCDS ship destroyed.
+    """
+    from app.services.discovery_service import draw_reputation_tiles
+
     ship_map = {s.id: s for s in side_a_ships + side_b_ships}
 
-    # Determine who killed whom for VP
     side_a_player_ids = {s.player_id for s in side_a_stats if s.player_id is not None}
-
-    # For each player in side_a that survives, find ships they killed from side_b
     a_survivors_exist = any(s.current_hp > 0 for s in side_a_stats)
     b_survivors_exist = any(s.current_hp > 0 for s in side_b_stats)
 
-    # Award VP to surviving side for ships they killed
+    # Award reputation tiles to surviving side_a players for kills
     if a_survivors_exist and side_a_player_ids:
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
-        vp_earned = calculate_vp_for_kills(killed_from_b, winner_player_id=None)
-        if vp_earned > 0:
+        tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
+        if tiles_to_draw > 0:
             for player_id in side_a_player_ids:
-                result = await db.execute(
-                    select(Player).where(Player.id == player_id)
-                )
-                player = result.scalar_one_or_none()
-                if player:
-                    player.vp_count += vp_earned
+                await draw_reputation_tiles(db, game_id, player_id, tiles_to_draw)
 
+    # Award reputation tiles to surviving side_b players for kills
     if b_survivors_exist:
         side_b_player_ids = {s.player_id for s in side_b_stats if s.player_id is not None}
         if side_b_player_ids:
             killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
-            vp_earned = calculate_vp_for_kills(killed_from_a, winner_player_id=None)
-            if vp_earned > 0:
+            tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
+            if tiles_to_draw > 0:
                 for player_id in side_b_player_ids:
-                    result = await db.execute(
-                        select(Player).where(Player.id == player_id)
-                    )
-                    player = result.scalar_one_or_none()
-                    if player:
-                        player.vp_count += vp_earned
+                    await draw_reputation_tiles(db, game_id, player_id, tiles_to_draw)
 
     # Update HP and destroy ships
     for stats in side_a_stats + side_b_stats:

@@ -584,6 +584,9 @@ async def test_resolve_combat_removes_destroyed_ship(db_session: AsyncSession):
 
 
 async def test_resolve_combat_awards_vp_for_ancient_kill(db_session: AsyncSession):
+    """Destroying an ancient ship awards 2 reputation tiles (not direct VP)."""
+    from app.models.reputation_tile import GameReputationTile
+    from app.services.discovery_service import initialize_reputation_deck
     import app.services.combat_service as cs
     original = cs.roll_attack
     cs.roll_attack = lambda c, s: (6, True)
@@ -599,13 +602,23 @@ async def test_resolve_combat_awards_vp_for_ancient_kill(db_session: AsyncSessio
         await _place_ship(db_session, game.id, player_a.id, hex_tile.id, hp=100)
         await _place_ship(db_session, game.id, None, hex_tile.id, is_ancient=True, hp=1)
 
+        # Initialize reputation deck so tiles can be drawn as combat rewards
+        await initialize_reputation_deck(db_session, game.id)
+
         await resolve_combat_for_game(game.id, round_number=1, db=db_session)
     finally:
         cs.roll_attack = original
 
-    await db_session.refresh(player_a)
-    # 2 VP for destroying an ancient ship
-    assert player_a.vp_count >= 2
+    # Reputation tiles are awarded instead of direct VP (rules-accurate, Task 13)
+    # 2 reputation tiles for 1 ancient ship destroyed
+    rep_result = await db_session.execute(
+        select(GameReputationTile).where(
+            GameReputationTile.game_id == game.id,
+            GameReputationTile.awarded_to_player_id == player_a.id,
+        )
+    )
+    awarded = list(rep_result.scalars().all())
+    assert len(awarded) >= 2
 
 
 async def test_resolve_combat_no_contested_hexes_no_logs(db_session: AsyncSession):

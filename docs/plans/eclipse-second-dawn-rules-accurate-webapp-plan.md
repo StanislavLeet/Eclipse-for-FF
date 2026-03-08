@@ -245,12 +245,12 @@ with email notifications. Private use among friends and family.
 - Modify: `app/services/combat_service.py`
 - Create: `tests/rules/test_discovery_and_reputation.py`
 
-- [ ] Separate discovery-tile resolution from reputation-tile rewards and persist both correctly
-- [ ] Implement discovery draw, pickup, resolution, optional storage/use where the rules require it, and VP-bearing discovery effects
-- [ ] Implement reputation tile draw rewards as part of combat outcomes instead of direct VP-per-kill scoring
-- [ ] Keep hidden/private information private where appropriate while still exposing enough data for the owning player UI
-- [ ] Write tests: discovery draw and resolution, reputation reward draw, hidden information visibility rules, VP-bearing discovery scoring storage
-- [ ] Run test suite - must pass before task 14
+- [x] Separate discovery-tile resolution from reputation-tile rewards and persist both correctly
+- [x] Implement discovery draw, pickup, resolution, optional storage/use where the rules require it, and VP-bearing discovery effects
+- [x] Implement reputation tile draw rewards as part of combat outcomes instead of direct VP-per-kill scoring
+- [x] Keep hidden/private information private where appropriate while still exposing enough data for the owning player UI
+- [x] Write tests: discovery draw and resolution, reputation reward draw, hidden information visibility rules, VP-bearing discovery scoring storage
+- [x] Run test suite - must pass before task 14
 
 ### Task 14: Full Combat Phase Engine
 

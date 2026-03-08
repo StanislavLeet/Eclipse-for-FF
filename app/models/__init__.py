@@ -2,6 +2,7 @@ from app.models.base import Base  # noqa: F401
 from app.models.combat_log import CombatLog  # noqa: F401
 from app.models.council import CouncilState  # noqa: F401
 from app.models.discovery_tile import DiscoveryTile  # noqa: F401
+from app.models.reputation_tile import GameReputationTile  # noqa: F401
 from app.models.enums import ActionTokenState, GamePhase, GameStatus, MapSize, RulesModule, Species  # noqa: F401
 from app.models.game import Game  # noqa: F401
 from app.models.game_action import ActionType, GameAction  # noqa: F401

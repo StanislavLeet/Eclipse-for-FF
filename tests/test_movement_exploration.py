@@ -605,8 +605,19 @@ class TestApplyDiscoveryEffect:
         assert res.money == before + 3
 
     async def test_orbital_effect_awards_vp(self, db_session: AsyncSession):
+        """Orbital VP is stored on the discovery tile (vp_awarded=1), not on player.vp_count."""
         game, player = await self._setup_game_player_resources(db_session)
-        before_vp = player.vp_count
+
+        # Create a hex owned by the player so the orbital can be placed
+        hex_tile = HexTile(
+            game_id=game.id,
+            q=7, r=7,
+            tile_type=TileType.inner,
+            is_explored=True,
+            owner_player_id=player.id,
+        )
+        db_session.add(hex_tile)
+        await db_session.flush()
 
         disc_tile = DiscoveryTile(
             game_id=game.id,
@@ -614,13 +625,15 @@ class TestApplyDiscoveryEffect:
             draw_order=99,
             is_drawn=True,
             drawn_by_player_id=player.id,
+            hex_tile_id=hex_tile.id,
         )
         db_session.add(disc_tile)
         await db_session.flush()
 
-        await apply_discovery_effect(db_session, player.id, disc_tile, game.id)
-        await db_session.refresh(player)
-        assert player.vp_count == before_vp + 1
+        result = await apply_discovery_effect(db_session, player.id, disc_tile, game.id)
+        # VP is tracked on the discovery tile, not directly on player.vp_count
+        assert result.get("orbital_placed") is True
+        assert disc_tile.vp_awarded == 1
 
     async def test_ancient_cruiser_effect_places_ship(self, db_session: AsyncSession):
         game, player = await self._setup_game_player_resources(db_session)
