@@ -143,6 +143,7 @@ async def get_player_ships(
             "hex_tile_id": s.hex_tile_id,
             "hp_remaining": s.hp_remaining,
             "is_ancient": s.is_ancient,
+            "npc_type": s.npc_type,
         }
         for s in ships
     ]

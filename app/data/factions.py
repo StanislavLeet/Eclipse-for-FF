@@ -68,28 +68,31 @@ class FactionData:
 
 _DEFAULT_INTERCEPTOR = BlueprintDefault(
     ship_type="interceptor",
-    components=["nuclear_drive", "nuclear_source", "ion_cannon"],
+    # nuclear_source(+3) + nuclear_drive(-2) + ion_cannon(-1) = 0 power, 1 empty slot
+    components=["nuclear_source", "nuclear_drive", "ion_cannon"],
 )
 _DEFAULT_CRUISER = BlueprintDefault(
     ship_type="cruiser",
-    components=["nuclear_drive", "nuclear_source", "electron_computer", "ion_cannon", "ion_cannon"],
+    # nuclear_source(+3) + nuclear_drive(-2) + electron_computer(0) + ion_cannon(-1) = 0, 2 empty
+    components=["nuclear_source", "nuclear_drive", "electron_computer", "ion_cannon"],
 )
 _DEFAULT_DREADNOUGHT = BlueprintDefault(
     ship_type="dreadnought",
+    # 2x nuclear_source(+6) + 2x nuclear_drive(-4) + electron_computer(0) + 2x ion_cannon(-2) = 0
     components=[
-        "nuclear_drive",
-        "nuclear_drive",
         "nuclear_source",
         "nuclear_source",
+        "nuclear_drive",
+        "nuclear_drive",
         "electron_computer",
-        "ion_cannon",
         "ion_cannon",
         "ion_cannon",
     ],
 )
 _DEFAULT_STARBASE = BlueprintDefault(
     ship_type="starbase",
-    components=["electron_computer", "ion_cannon", "ion_cannon"],
+    # nuclear_source(+3) + electron_computer(0) + 2x ion_cannon(-2) = +1 power, 2 empty slots
+    components=["nuclear_source", "electron_computer", "ion_cannon", "ion_cannon"],
 )
 
 # ---------------------------------------------------------------------------
@@ -300,19 +303,21 @@ FACTION_DATA: dict[str, FactionData] = {
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source"],
         blueprint_defaults=[
-            # Orion interceptors start with an extra Ion Cannon
+            # Orion interceptors use electron_drive (cheaper power cost) so they can
+            # mount a second ion_cannon while remaining power-valid.
+            # nuclear_source(+3) + electron_drive(-1) + ion_cannon(-1) + ion_cannon(-1) = 0
             BlueprintDefault(
                 ship_type="interceptor",
-                components=["nuclear_drive", "nuclear_source", "ion_cannon", "ion_cannon"],
+                components=["nuclear_source", "electron_drive", "ion_cannon", "ion_cannon"],
             ),
             _DEFAULT_CRUISER,
             _DEFAULT_DREADNOUGHT,
             _DEFAULT_STARBASE,
         ],
         faction_ability=(
-            "Warfleet: All Orion Hegemony Interceptors begin with an extra "
-            "Ion Cannon slot in their default blueprint, giving them superior "
-            "firepower compared to standard Interceptors of other factions."
+            "Warfleet: All Orion Hegemony Interceptors begin with two Ion Cannons "
+            "and an Electron Drive (trading raw speed for heavy firepower), giving "
+            "them superior combat output compared to standard Interceptors of other factions."
         ),
         faction_vp_bonus=(
             "At game end, score 1 VP for each reputation tile you hold that "
@@ -339,9 +344,10 @@ FACTION_DATA: dict[str, FactionData] = {
             _DEFAULT_CRUISER,
             _DEFAULT_DREADNOUGHT,
             # Exiles start with an upgraded Starbase
+            # nuclear_source(+3) + electron_computer(0) + 3x ion_cannon(-3) = 0 power, all 5 slots
             BlueprintDefault(
                 ship_type="starbase",
-                components=["electron_computer", "ion_cannon", "ion_cannon", "ion_cannon"],
+                components=["nuclear_source", "electron_computer", "ion_cannon", "ion_cannon", "ion_cannon"],
             ),
         ],
         faction_ability=(

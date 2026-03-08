@@ -125,16 +125,20 @@ class TestShipComponentDefinitions:
             assert len(comps) >= 1, f"No components in category {category.value}"
 
     def test_sources_provide_power(self):
-        sources = list_components_by_category(ComponentCategory.source)
+        sources = list_components_by_category(ComponentCategory.reactor)
         for s in sources:
-            assert s.power_generated > 0, f"{s.component_id} should generate power"
-            assert s.power_consumed == 0
+            # Ancient parts follow different rules; only test standard reactor components
+            if not s.is_ancient_part:
+                assert s.power_generated > 0, f"{s.component_id} should generate power"
+                assert s.power_consumed == 0
 
     def test_drives_consume_power_and_provide_movement(self):
         drives = list_components_by_category(ComponentCategory.drive)
         for d in drives:
             assert d.movement > 0, f"{d.component_id} should provide movement"
-            assert d.power_consumed > 0, f"{d.component_id} should consume power"
+            # Ancient drives do not consume power; only test standard drives
+            if not d.is_ancient_part:
+                assert d.power_consumed > 0, f"{d.component_id} should consume power"
 
     def test_cannons_deal_damage(self):
         cannons = list_components_by_category(ComponentCategory.cannon)
@@ -150,7 +154,7 @@ class TestShipComponentDefinitions:
     def test_default_components_have_no_tech_requirement(self):
         default_ids = {
             "nuclear_source", "electron_drive", "electron_cannon",
-            "basic_computer", "basic_shield",
+            "electron_computer", "basic_shield",
         }
         for comp_id in default_ids:
             comp = get_component(comp_id)
@@ -418,7 +422,7 @@ class TestApplyUpgrade:
     async def test_upgrade_with_valid_slots(self, db_session: AsyncSession):
         player = await self._make_player_with_resources(db_session)
         # Upgrade interceptor: replace empty slot with basic_computer (no tech needed)
-        new_slots = ["nuclear_source", "electron_cannon", "electron_drive", "basic_computer"]
+        new_slots = ["nuclear_source", "electron_cannon", "electron_drive", "electron_computer"]
         bp = await apply_upgrade(
             player_id=player.id,
             ship_type="interceptor",

@@ -4,7 +4,7 @@ Components are divided into categories:
   CANNON    - Weapons that fire during the cannon phase
   MISSILE   - Weapons that fire before cannons (missile phase)
   DRIVE     - Provides ship movement
-  SOURCE    - Generates power for other components
+  REACTOR   - Generates power for other components (rules-accurate name: Reactor)
   COMPUTER  - Improves weapon accuracy (hit rolls)
   SHIELD    - Reduces incoming damage
   HULL      - Adds extra hit points
@@ -34,7 +34,7 @@ class ComponentCategory(str, enum.Enum):
     cannon = "cannon"
     missile = "missile"
     drive = "drive"
-    source = "source"
+    reactor = "reactor"
     computer = "computer"
     shield = "shield"
     hull = "hull"
@@ -61,31 +61,33 @@ class ShipComponent:
     extra_hp: int = 0          # additional hull points
     # Unlock requirement
     requires_tech: str | None = None   # tech_id from technologies.py, or None
+    # True for ancient ship parts awarded from discovery tiles (no tech research needed)
+    is_ancient_part: bool = False
 
 
 # ---------------------------------------------------------------------------
-# SOURCE components
+# REACTOR components (rules-accurate category name)
 # ---------------------------------------------------------------------------
 
 _SOURCES: list[ShipComponent] = [
     ShipComponent(
         component_id="nuclear_source",
         name="Nuclear Source",
-        category=ComponentCategory.source,
+        category=ComponentCategory.reactor,
         power_generated=3,
         requires_tech=None,       # default starter component
     ),
     ShipComponent(
         component_id="fusion_source",
         name="Fusion Source",
-        category=ComponentCategory.source,
+        category=ComponentCategory.reactor,
         power_generated=6,
         requires_tech="fusion_source",
     ),
     ShipComponent(
         component_id="antimatter_source",
         name="Antimatter Source",
-        category=ComponentCategory.source,
+        category=ComponentCategory.reactor,
         power_generated=9,
         requires_tech="antimatter_source",
     ),
@@ -200,12 +202,12 @@ _MISSILES: list[ShipComponent] = [
 
 _COMPUTERS: list[ShipComponent] = [
     ShipComponent(
-        component_id="basic_computer",
-        name="Basic Computer",
+        component_id="electron_computer",
+        name="Electron Computer",
         category=ComponentCategory.computer,
         power_consumed=0,
         accuracy=1,
-        requires_tech=None,       # basic targeting, always available
+        requires_tech=None,       # default starter computer, always available
     ),
     ShipComponent(
         component_id="positron_computer",
@@ -272,6 +274,42 @@ _HULLS: list[ShipComponent] = [
 ]
 
 # ---------------------------------------------------------------------------
+# ANCIENT SHIP PARTS
+# Ancient components are awarded from discovery tiles and can be installed
+# in any blueprint slot without researching a technology first.
+# The is_ancient_part flag exempts them from the normal tech-unlock check.
+# ---------------------------------------------------------------------------
+
+_ANCIENT_PARTS: list[ShipComponent] = [
+    ShipComponent(
+        component_id="graviton_source",
+        name="Graviton Source",
+        category=ComponentCategory.reactor,
+        power_generated=3,
+        requires_tech=None,
+        is_ancient_part=True,
+    ),
+    ShipComponent(
+        component_id="ancient_drive",
+        name="Ancient Drive",
+        category=ComponentCategory.drive,
+        power_consumed=0,
+        movement=3,
+        requires_tech=None,
+        is_ancient_part=True,
+    ),
+    ShipComponent(
+        component_id="ancient_hull",
+        name="Ancient Hull",
+        category=ComponentCategory.hull,
+        power_consumed=0,
+        extra_hp=2,
+        requires_tech=None,
+        is_ancient_part=True,
+    ),
+]
+
+# ---------------------------------------------------------------------------
 # Master component registry
 # ---------------------------------------------------------------------------
 
@@ -285,6 +323,7 @@ _ALL_COMPONENTS: dict[str, ShipComponent] = {
         + _COMPUTERS
         + _SHIELDS
         + _HULLS
+        + _ANCIENT_PARTS
     )
 }
 
@@ -305,6 +344,11 @@ def list_components() -> list[ShipComponent]:
 def list_components_by_category(category: ComponentCategory) -> list[ShipComponent]:
     """Return all components in a given category."""
     return [c for c in _ALL_COMPONENTS.values() if c.category == category]
+
+
+def list_ancient_parts() -> list[ShipComponent]:
+    """Return all ancient ship part components (awarded from discovery tiles)."""
+    return [c for c in _ALL_COMPONENTS.values() if c.is_ancient_part]
 
 
 # ---------------------------------------------------------------------------

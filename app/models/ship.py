@@ -9,8 +9,10 @@ from app.models.base import Base
 class Ship(Base):
     """A concrete ship token on the board.
 
-    player_id is NULL for ancient/GCDS ships that have no owner.
+    player_id is NULL for NPC ships (Ancients, Guardians, GCDS) that have no owner.
     hex_tile_id is NULL when the ship has been destroyed or not yet placed.
+    npc_type is set for NPC ships: one of "ancient", "guardian", "gcds", or NULL
+    for player-owned ships.
     """
 
     __tablename__ = "ships"
@@ -28,3 +30,5 @@ class Ship(Base):
     )
     hp_remaining: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     is_ancient: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # NPC ship type identifier: "ancient", "guardian", "gcds", or NULL for player ships.
+    npc_type: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)

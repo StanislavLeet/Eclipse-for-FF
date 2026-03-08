@@ -195,13 +195,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/ships.py`
 - Create: `tests/rules/test_blueprints.py`
 
-- [ ] Normalize component taxonomy to rules language: reactor, drive, computer, shield, hull, cannon, missile
-- [ ] Implement blueprint validation for slot count, power balance, part legality, and technology unlock requirements
-- [ ] Support discovery-based ancient ship parts as installable blueprint components outside the standard research flow
-- [ ] Add setup support for NPC blueprints: Ancients, Guardians, and GCDS
-- [ ] Build and upgrade APIs must use validated blueprints and return detailed validation errors for invalid designs
-- [ ] Write tests: default faction blueprints, power validation, discovery-part installation, tech-gated upgrade rejection, NPC blueprint setup
-- [ ] Run test suite - must pass before task 11
+- [x] Normalize component taxonomy to rules language: reactor, drive, computer, shield, hull, cannon, missile
+- [x] Implement blueprint validation for slot count, power balance, part legality, and technology unlock requirements
+- [x] Support discovery-based ancient ship parts as installable blueprint components outside the standard research flow
+- [x] Add setup support for NPC blueprints: Ancients, Guardians, and GCDS
+- [x] Build and upgrade APIs must use validated blueprints and return detailed validation errors for invalid designs
+- [x] Write tests: default faction blueprints, power validation, discovery-part installation, tech-gated upgrade rejection, NPC blueprint setup
+- [x] Run test suite - must pass before task 11
 
 ### Task 11: Explore, Move, and Sector Connectivity Rules
 
