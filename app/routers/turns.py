@@ -148,6 +148,14 @@ async def get_player_resources_endpoint(
             detail="You are not a player in this game",
         )
 
+    # Resource counts are private — only the owning player may view them
+    # (except for finished games where all information is revealed)
+    if requester.id != player_id and game.status != GameStatus.finished:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Resource counts are private during an active game",
+        )
+
     players = await get_players_for_game(db, game_id)
     player = next((p for p in players if p.id == player_id), None)
     if player is None:

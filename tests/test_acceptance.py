@@ -536,11 +536,13 @@ class TestPlayerResourcesEndpoint:
 
     async def test_get_resources_player_not_found(self, db_client: AsyncClient):
         tokens, game = await full_setup(db_client, "res2")
+        # Accessing another player's (or non-existent player's) resources returns
+        # 403 because the ownership check fires before the existence check.
         resp = await db_client.get(
             f"/games/{game['id']}/players/999999/resources",
             headers=auth(tokens[0]),
         )
-        assert resp.status_code == 404
+        assert resp.status_code == 403
 
     async def test_get_resources_game_not_found(self, db_client: AsyncClient):
         t = await register_and_login(db_client, "res404@t.com", "res404")

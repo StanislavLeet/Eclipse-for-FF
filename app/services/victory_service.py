@@ -63,7 +63,7 @@ async def calculate_sector_vp(db: AsyncSession, player_id: int, game_id: int) ->
             try:
                 template = get_tile(tile.tile_template_id)
                 total += template.printed_vp
-            except (KeyError, Exception):
+            except KeyError:
                 pass
     return total
 
@@ -83,7 +83,7 @@ async def calculate_reputation_vp(db: AsyncSession, player_id: int, game_id: int
         try:
             template = get_reputation_tile(tile.reputation_template_id)
             total += template.vp_value
-        except (KeyError, Exception):
+        except KeyError:
             pass
     return total
 

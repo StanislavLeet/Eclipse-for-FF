@@ -119,6 +119,13 @@ async def propose(
     if proposer is None:
         raise HTTPException(status_code=404, detail="Player not found in this game")
 
+    # Validate target_player_id belongs to this game
+    target_check = await db.execute(
+        select(Player).where(Player.id == body.target_player_id, Player.game_id == game_id)
+    )
+    if target_check.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Target player not found in this game")
+
     try:
         relation = await propose_diplomacy(
             game_id, proposer.id, body.target_player_id, body.round_number, db

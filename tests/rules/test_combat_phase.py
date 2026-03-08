@@ -112,8 +112,9 @@ def test_missiles_fire_before_cannons():
     log = []
     resolve_combat_round([ship_a], [ship_b], log, combat_round=1)
     phases = [e["phase"] for e in log if "phase" in e]
-    if "missiles" in phases and "cannons" in phases:
-        assert phases.index("missiles") < phases.index("cannons")
+    assert "missiles" in phases, "Expected a missiles phase in combat log"
+    assert "cannons" in phases, "Expected a cannons phase in combat log"
+    assert phases.index("missiles") < phases.index("cannons")
 
 
 def test_high_initiative_wins():
@@ -517,8 +518,8 @@ async def test_resolve_combat_repairs_surviving_dreadnought(db_session: AsyncSes
         await db_session.flush()
         await resolve_combat_for_game(game.id, round_number=1, db=db_session)
         await db_session.refresh(survivor)
-        if survivor.hex_tile_id is not None:
-            assert survivor.hp_remaining == 2
+        assert survivor.hex_tile_id is not None, "Surviving dreadnought should remain on the board"
+        assert survivor.hp_remaining == 2
     finally:
         cs.roll_attack = orig
 

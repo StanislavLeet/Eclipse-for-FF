@@ -251,6 +251,7 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     2. Deduct influence costs for colony hexes at 1 money each
     3. Handle bankruptcy: remove colony hexes if player cannot pay
     4. Return action-tile influence discs to player's supply
+    5. Replenish colony ships to the faction's starting count
     """
     from app.services.colony_service import (
         calculate_colony_income,
@@ -298,6 +299,14 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
 
     # Return action-tile discs to the supply; colony hex discs remain on the board.
     resources.influence_discs_used = colony_disc_count
+
+    # Replenish colony ships to faction starting count each round.
+    player_result = await db.execute(select(Player).where(Player.id == player_id))
+    player = player_result.scalar_one_or_none()
+    if player is not None:
+        economy = _starting_economy_from_faction(player.faction_id or "")
+        starting_colony_ships = economy.get("colony_ships", _DEFAULT_COLONY_SHIPS)
+        resources.colony_ships = starting_colony_ships
 
     await db.flush()
     return {

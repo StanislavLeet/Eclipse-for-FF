@@ -796,7 +796,9 @@ class TestResourceEndpoint:
             f"/games/{game_id}/players/99999/resources",
             headers=auth_headers(tokens[0]),
         )
-        assert resp.status_code == 404
+        # Ownership check fires before existence check: accessing another player's
+        # (or non-existent player's) resources returns 403, not 404.
+        assert resp.status_code == 403
 
     async def test_get_resources_invalid_game_returns_404(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(db_client, num_players=2)

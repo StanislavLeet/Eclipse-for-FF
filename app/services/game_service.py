@@ -13,6 +13,7 @@ from app.models.game_invite import GameInvite
 from app.models.player import Player, Species
 from app.models.user import User
 from app.services.exploration_service import initialize_discovery_deck
+from app.services.discovery_service import initialize_reputation_deck
 from app.services.map_generator import generate_map
 from app.services.research_service import initialize_tech_market
 from app.services.resource_service import create_player_resources
@@ -207,6 +208,9 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     # Initialize the discovery tile deck (shuffled)
     await initialize_discovery_deck(db, game.id)
 
+    # Initialize the reputation tile deck (16 tiles: four each of 1-4 VP)
+    await initialize_reputation_deck(db, game.id)
+
     await db.commit()
     await db.refresh(game)
 
@@ -223,10 +227,13 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
     from app.models.diplomacy import DiplomaticRelation
     from app.models.discovery_tile import DiscoveryTile
     from app.models.game_invite import GameInvite
+    from app.models.hex_structure import HexStructure
     from app.models.hex_tile import HexTile
     from app.models.planet_population import PlanetPopulation
     from app.models.player_resources import PlayerResources
     from app.models.player_technology import PlayerTechnology
+    from app.models.reputation_tile import GameReputationTile
+    from app.models.sector_token import SectorToken
     from app.models.ship import Ship
     from app.models.ship_blueprint import ShipBlueprint
     from app.models.system import System
@@ -242,6 +249,7 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
     await db.execute(delete(CombatLog).where(CombatLog.game_id == game.id))
     await db.execute(delete(DiplomaticRelation).where(DiplomaticRelation.game_id == game.id))
     await db.execute(delete(DiscoveryTile).where(DiscoveryTile.game_id == game.id))
+    await db.execute(delete(GameReputationTile).where(GameReputationTile.game_id == game.id))
     await db.execute(delete(GameInvite).where(GameInvite.game_id == game.id))
     await db.execute(delete(Ship).where(Ship.game_id == game.id))
 
@@ -249,6 +257,8 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
     tile_ids = [row[0] for row in tile_ids_result.all()]
     if tile_ids:
         await db.execute(delete(System).where(System.hex_tile_id.in_(tile_ids)))
+        await db.execute(delete(HexStructure).where(HexStructure.hex_tile_id.in_(tile_ids)))
+        await db.execute(delete(SectorToken).where(SectorToken.hex_tile_id.in_(tile_ids)))
 
     await db.execute(delete(HexTile).where(HexTile.game_id == game.id))
     await db.execute(delete(Player).where(Player.game_id == game.id))
