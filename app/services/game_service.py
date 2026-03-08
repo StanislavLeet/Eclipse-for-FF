@@ -220,7 +220,7 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
 async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: list[int]) -> None:
     """Delete all child records for a game in dependency order. Does not commit."""
     from app.models.combat_log import CombatLog
-    from app.models.council import CouncilState
+    from app.models.diplomacy import DiplomaticRelation
     from app.models.discovery_tile import DiscoveryTile
     from app.models.game_invite import GameInvite
     from app.models.hex_tile import HexTile
@@ -240,7 +240,7 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
         await db.execute(delete(PlanetPopulation).where(PlanetPopulation.owner_player_id.in_(player_ids)))
 
     await db.execute(delete(CombatLog).where(CombatLog.game_id == game.id))
-    await db.execute(delete(CouncilState).where(CouncilState.game_id == game.id))
+    await db.execute(delete(DiplomaticRelation).where(DiplomaticRelation.game_id == game.id))
     await db.execute(delete(DiscoveryTile).where(DiscoveryTile.game_id == game.id))
     await db.execute(delete(GameInvite).where(GameInvite.game_id == game.id))
     await db.execute(delete(Ship).where(Ship.game_id == game.id))

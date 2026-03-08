@@ -1,0 +1,178 @@
+"""Diplomacy router — ambassador exchange endpoints."""
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.dependencies import get_current_user
+from app.models.diplomacy import DiplomaticRelation
+from app.models.user import User
+from app.services.diplomacy_service import (
+    accept_diplomacy,
+    break_diplomacy,
+    count_ambassadors_held,
+    get_diplomacy_vp,
+    get_player_relations,
+    get_relations_for_game,
+    propose_diplomacy,
+)
+
+router = APIRouter(prefix="/games", tags=["diplomacy"])
+
+
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+
+class ProposeRequest(BaseModel):
+    target_player_id: int
+    round_number: int = 1
+
+
+class AcceptBreakRequest(BaseModel):
+    round_number: int = 1
+
+
+class RelationOut(BaseModel):
+    id: int
+    game_id: int
+    player_a_id: int
+    player_b_id: int
+    status: str
+    proposer_player_id: int
+    proposed_at_round: int | None
+    accepted_at_round: int | None
+    broken_by_player_id: int | None
+    broken_at_round: int | None
+    traitor_player_id: int | None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _relation_out(r: DiplomaticRelation) -> RelationOut:
+    return RelationOut.model_validate(r)
+
+
+@router.get("/{game_id}/diplomacy", response_model=list[RelationOut])
+async def list_diplomacy(
+    game_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """List all diplomatic relations for a game."""
+    relations = await get_relations_for_game(game_id, db)
+    return [_relation_out(r) for r in relations]
+
+
+@router.get("/{game_id}/diplomacy/player/{player_id}", response_model=list[RelationOut])
+async def list_player_diplomacy(
+    game_id: int,
+    player_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """List non-broken relations for a specific player."""
+    relations = await get_player_relations(game_id, player_id, db)
+    return [_relation_out(r) for r in relations]
+
+
+@router.get("/{game_id}/diplomacy/player/{player_id}/vp")
+async def player_diplomacy_vp(
+    game_id: int,
+    player_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Return VP this player earns from active diplomatic relations."""
+    vp = await get_diplomacy_vp(game_id, player_id, db)
+    count = await count_ambassadors_held(game_id, player_id, db)
+    return {"player_id": player_id, "ambassadors_held": count, "diplomacy_vp": vp}
+
+
+@router.post("/{game_id}/diplomacy/propose", response_model=RelationOut)
+async def propose(
+    game_id: int,
+    body: ProposeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Propose a diplomatic relation to another player."""
+    from sqlalchemy import select
+    from app.models.player import Player
+
+    result = await db.execute(
+        select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+    )
+    proposer = result.scalar_one_or_none()
+    if proposer is None:
+        raise HTTPException(status_code=404, detail="Player not found in this game")
+
+    try:
+        relation = await propose_diplomacy(
+            game_id, proposer.id, body.target_player_id, body.round_number, db
+        )
+        await db.commit()
+        return _relation_out(relation)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/{game_id}/diplomacy/{relation_id}/accept", response_model=RelationOut)
+async def accept(
+    game_id: int,
+    relation_id: int,
+    body: AcceptBreakRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Accept a pending diplomatic proposal."""
+    from sqlalchemy import select
+    from app.models.player import Player
+
+    result = await db.execute(
+        select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+    )
+    accepter = result.scalar_one_or_none()
+    if accepter is None:
+        raise HTTPException(status_code=404, detail="Player not found in this game")
+
+    try:
+        relation = await accept_diplomacy(game_id, accepter.id, relation_id, body.round_number, db)
+        await db.commit()
+        return _relation_out(relation)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/{game_id}/diplomacy/{relation_id}/break", response_model=RelationOut)
+async def break_relation(
+    game_id: int,
+    relation_id: int,
+    body: AcceptBreakRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Break an active or pending diplomatic relation."""
+    from sqlalchemy import select
+    from app.models.player import Player
+
+    result = await db.execute(
+        select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+    )
+    player = result.scalar_one_or_none()
+    if player is None:
+        raise HTTPException(status_code=404, detail="Player not found in this game")
+
+    try:
+        relation = await break_diplomacy(game_id, player.id, relation_id, body.round_number, db)
+        await db.commit()
+        return _relation_out(relation)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

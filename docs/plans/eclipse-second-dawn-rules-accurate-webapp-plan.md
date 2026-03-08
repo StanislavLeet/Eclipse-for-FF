@@ -279,12 +279,12 @@ with email notifications. Private use among friends and family.
 - Replace: `app/routers/council.py` -> `app/routers/diplomacy.py`
 - Create: `tests/rules/test_diplomacy.py`
 
-- [ ] Remove the incorrect Galactic Council / resolution-voting system from the application
-- [ ] Implement diplomacy through ambassador exchange and diplomatic relationship state between players
-- [ ] Implement relation creation, relation benefits/restrictions, relation breaking, ambassador return/removal, and traitor token assignment
-- [ ] Ensure diplomacy state is reflected in scoring and visible in the game UI/API
-- [ ] Write tests: create diplomacy, break diplomacy, ambassador movement, traitor token assignment, scoring impact of diplomatic state
-- [ ] Run test suite - must pass before task 16
+- [x] Remove the incorrect Galactic Council / resolution-voting system from the application
+- [x] Implement diplomacy through ambassador exchange and diplomatic relationship state between players
+- [x] Implement relation creation, relation benefits/restrictions, relation breaking, ambassador return/removal, and traitor token assignment
+- [x] Ensure diplomacy state is reflected in scoring and visible in the game UI/API
+- [x] Write tests: create diplomacy, break diplomacy, ambassador movement, traitor token assignment, scoring impact of diplomatic state
+- [x] Run test suite - must pass before task 16
 
 ### Task 16: Round End, End Game Trigger, and Final Scoring
 

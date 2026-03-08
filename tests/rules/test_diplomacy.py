@@ -1,0 +1,369 @@
+"""Rules-accurate tests for Task 15: Diplomacy, Ambassadors, and Traitor Token Rules."""
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.enums import GameStatus
+from app.models.game import Game
+from app.models.player import Player
+from app.models.user import User
+from app.services.diplomacy_service import (
+    accept_diplomacy,
+    are_in_active_diplomacy,
+    break_diplomacy,
+    count_ambassadors_held,
+    get_diplomacy_vp,
+    get_player_relations,
+    get_relations_for_game,
+    propose_diplomacy,
+)
+
+pytestmark = pytest.mark.rules
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+async def _make_user(db: AsyncSession, username: str = "alice") -> User:
+    user = User(username=username, email=f"{username}@test.com", hashed_password="x")
+    db.add(user)
+    await db.flush()
+    return user
+
+
+async def _make_game(db: AsyncSession) -> Game:
+    game = Game(name="Test", status=GameStatus.active, host_user_id=1, max_players=4, current_round=1)
+    db.add(game)
+    await db.flush()
+    return game
+
+
+async def _make_player(db: AsyncSession, game_id: int, user_id: int, turn_order: int = 1) -> Player:
+    p = Player(game_id=game_id, user_id=user_id, turn_order=turn_order)
+    db.add(p)
+    await db.flush()
+    return p
+
+
+# ---------------------------------------------------------------------------
+# Propose diplomacy
+# ---------------------------------------------------------------------------
+
+
+async def test_propose_creates_pending_relation(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    relation = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    assert relation.status == "pending"
+    assert relation.proposer_player_id == p1.id
+    assert relation.proposed_at_round == 1
+    assert relation.game_id == game.id
+
+
+async def test_propose_canonical_order(db_session: AsyncSession):
+    """player_a_id is always the smaller of the two IDs."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    # Propose from the higher-ID player to the lower-ID player
+    relation = await propose_diplomacy(game.id, p2.id, p1.id, round_number=1, db=db_session)
+    assert relation.player_a_id < relation.player_b_id
+
+
+async def test_propose_self_raises(db_session: AsyncSession):
+    u1 = await _make_user(db_session)
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id)
+
+    with pytest.raises(ValueError, match="yourself"):
+        await propose_diplomacy(game.id, p1.id, p1.id, round_number=1, db=db_session)
+
+
+async def test_propose_duplicate_raises(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    with pytest.raises(ValueError, match="already exists"):
+        await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+
+
+async def test_can_repropose_after_broken(db_session: AsyncSession):
+    """Once a relation is broken, the same pair can propose again."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r.id, round_number=2, db=db_session)
+    # Can propose again after break
+    r2 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=3, db=db_session)
+    assert r2.status == "pending"
+
+
+# ---------------------------------------------------------------------------
+# Accept diplomacy
+# ---------------------------------------------------------------------------
+
+
+async def test_accept_makes_active(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    accepted = await accept_diplomacy(game.id, p2.id, r.id, round_number=2, db=db_session)
+    assert accepted.status == "active"
+    assert accepted.accepted_at_round == 2
+
+
+async def test_accept_by_proposer_raises(db_session: AsyncSession):
+    """The proposer cannot accept their own proposal."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    with pytest.raises(ValueError, match="not the target"):
+        await accept_diplomacy(game.id, p1.id, r.id, round_number=1, db=db_session)
+
+
+async def test_accept_non_pending_raises(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    with pytest.raises(ValueError, match="not pending"):
+        await accept_diplomacy(game.id, p2.id, r.id, round_number=2, db=db_session)
+
+
+# ---------------------------------------------------------------------------
+# Break diplomacy / traitor token
+# ---------------------------------------------------------------------------
+
+
+async def test_break_sets_status_and_traitor(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    broken = await break_diplomacy(game.id, p1.id, r.id, round_number=3, db=db_session)
+    assert broken.status == "broken"
+    assert broken.broken_by_player_id == p1.id
+    assert broken.traitor_player_id == p1.id
+    assert broken.broken_at_round == 3
+
+
+async def test_break_pending_relation(db_session: AsyncSession):
+    """Can also break a pending (unaccepted) proposal."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    broken = await break_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    assert broken.status == "broken"
+
+
+async def test_break_by_non_party_raises(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    with pytest.raises(ValueError, match="not a party"):
+        await break_diplomacy(game.id, p3.id, r.id, round_number=1, db=db_session)
+
+
+async def test_break_already_broken_raises(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r.id, round_number=2, db=db_session)
+    with pytest.raises(ValueError, match="already broken"):
+        await break_diplomacy(game.id, p2.id, r.id, round_number=2, db=db_session)
+
+
+# ---------------------------------------------------------------------------
+# Queries
+# ---------------------------------------------------------------------------
+
+
+async def test_get_relations_for_game(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+
+    await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
+    relations = await get_relations_for_game(game.id, db_session)
+    assert len(relations) == 2
+
+
+async def test_get_player_relations_excludes_broken(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+
+    r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r12 = await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r12.id, round_number=2, db=db_session)
+    await propose_diplomacy(game.id, p1.id, p3.id, round_number=2, db=db_session)
+
+    relations = await get_player_relations(game.id, p1.id, db_session)
+    assert len(relations) == 1  # Only the pending one with p3
+    assert all(r.status != "broken" for r in relations)
+
+
+# ---------------------------------------------------------------------------
+# Active diplomacy check
+# ---------------------------------------------------------------------------
+
+
+async def test_are_in_active_diplomacy_true(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    assert await are_in_active_diplomacy(game.id, p1.id, p2.id, db_session) is True
+
+
+async def test_are_in_active_diplomacy_pending_is_false(db_session: AsyncSession):
+    """Pending relation does not count as active diplomacy."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    assert await are_in_active_diplomacy(game.id, p1.id, p2.id, db_session) is False
+
+
+async def test_are_in_active_diplomacy_after_break_is_false(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r.id, round_number=2, db=db_session)
+    assert await are_in_active_diplomacy(game.id, p1.id, p2.id, db_session) is False
+
+
+# ---------------------------------------------------------------------------
+# Ambassador count and VP scoring
+# ---------------------------------------------------------------------------
+
+
+async def test_count_ambassadors_held_active_only(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+
+    # Active relation with p2
+    r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
+    # Pending relation with p3 (not active)
+    await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
+
+    count = await count_ambassadors_held(game.id, p1.id, db_session)
+    assert count == 1  # Only the active relation with p2
+
+
+async def test_get_diplomacy_vp(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+
+    r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
+    r13 = await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p3.id, r13.id, round_number=1, db=db_session)
+
+    vp = await get_diplomacy_vp(game.id, p1.id, db_session)
+    assert vp == 2  # 2 active relations × 1 VP each
+
+
+async def test_get_diplomacy_vp_zero_when_no_relations(db_session: AsyncSession):
+    u1 = await _make_user(db_session)
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id)
+
+    vp = await get_diplomacy_vp(game.id, p1.id, db_session)
+    assert vp == 0
+
+
+async def test_diplomacy_vp_excludes_broken(db_session: AsyncSession):
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r.id, round_number=2, db=db_session)
+
+    vp = await get_diplomacy_vp(game.id, p1.id, db_session)
+    assert vp == 0
