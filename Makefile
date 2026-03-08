@@ -1,7 +1,7 @@
-.PHONY: run test test-unit test-integration test-rules test-frontend test-cov migrate lint install dev-install
+.PHONY: run test test-unit test-integration test-rules test-frontend test-cov test-rules-cov migrate lint lint-fix install dev-install dev-db
 
 run:
-	uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 test:
 	venv/bin/pytest
@@ -20,6 +20,9 @@ test-frontend:
 
 test-cov:
 	venv/bin/pytest --cov=app --cov-report=term-missing
+
+test-rules-cov:
+	venv/bin/pytest tests/rules/ --cov=app/services --cov-report=term-missing -q
 
 migrate:
 	venv/bin/alembic upgrade head

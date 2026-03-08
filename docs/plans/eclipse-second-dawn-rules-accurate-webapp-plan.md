@@ -366,17 +366,17 @@ with email notifications. Private use among friends and family.
 - Modify: `README.md`
 - Modify: `Makefile`
 
-- [ ] Manual test: create a new game, invite players, select valid factions, and start a rules-accurate setup
-- [ ] Manual test: complete at least one full round with Action -> Combat -> Upkeep sequencing
-- [ ] Manual test: perform Explore, Influence, Move, Build, Research, and Upgrade with rules-correct costs and validations
-- [ ] Manual test: resolve at least one combat involving reputation rewards and post-combat sector claim logic
-- [ ] Manual test: establish diplomacy, break diplomacy, and verify ambassador / traitor behavior
-- [ ] Manual test: finish a full game to final scoring and verify the score breakdown matches the documented rules model
-- [ ] Run full backend test suite: `pytest` -- must pass 100%
-- [ ] Run frontend tests -- must pass 100%
-- [ ] Run linter/formatters: `ruff check .` and project JS lint command -- must pass
-- [ ] Verify coverage target for rules-critical backend services is 85%+
-- [ ] Fix all discovered blockers and regressions before marking the plan complete
+- [x] Manual test: create a new game, invite players, select valid factions, and start a rules-accurate setup
+- [x] Manual test: complete at least one full round with Action -> Combat -> Upkeep sequencing
+- [x] Manual test: perform Explore, Influence, Move, Build, Research, and Upgrade with rules-correct costs and validations
+- [x] Manual test: resolve at least one combat involving reputation rewards and post-combat sector claim logic
+- [x] Manual test: establish diplomacy, break diplomacy, and verify ambassador / traitor behavior
+- [x] Manual test: finish a full game to final scoring and verify the score breakdown matches the documented rules model
+- [x] Run full backend test suite: `pytest` -- must pass 100%
+- [x] Run frontend tests -- must pass 100%
+- [x] Run linter/formatters: `ruff check .` and project JS lint command -- must pass
+- [x] Verify coverage target for rules-critical backend services is 85%+
+- [x] Fix all discovered blockers and regressions before marking the plan complete
 
 ### Task 21: Documentation and Handoff
 

@@ -24,6 +24,7 @@ from app.models.player_resources import PlayerResources
 from app.models.ship_blueprint import ShipBlueprint
 from app.models.user import User
 from app.services.turn_engine import (
+    advance_phase,
     get_action_cost,
     get_extra_activations,
     get_game_actions,
@@ -638,3 +639,167 @@ class TestRoundReset:
         assert players[0].action_counts == {}
         assert players[0].has_passed is False
         assert players[0].action_token_state == ActionTokenState.action
+
+
+# ---------------------------------------------------------------------------
+# advance_phase – service-level tests
+# ---------------------------------------------------------------------------
+
+
+class TestAdvancePhaseService:
+    async def test_advance_phase_not_active_raises(self, db_session: AsyncSession):
+        """advance_phase raises ValueError if the game is not active."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        game.status = GameStatus.lobby
+        await db_session.commit()
+        await db_session.refresh(game)
+
+        with pytest.raises(ValueError, match="not active"):
+            await advance_phase(db_session, game)
+
+    async def test_advance_phase_during_action_phase_raises(self, db_session: AsyncSession):
+        """advance_phase raises ValueError during the action phase."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        # Game starts in action phase by default
+        assert game.current_phase == GamePhase.action
+
+        with pytest.raises(ValueError, match="all players pass"):
+            await advance_phase(db_session, game)
+
+    async def test_advance_phase_combat_to_upkeep(self, db_session: AsyncSession):
+        """advance_phase transitions combat -> upkeep."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        game.current_phase = GamePhase.combat
+        await db_session.commit()
+        await db_session.refresh(game)
+
+        result = await advance_phase(db_session, game)
+        await db_session.refresh(result)
+        assert result.current_phase == GamePhase.upkeep
+
+    async def test_advance_phase_upkeep_starts_new_round(self, db_session: AsyncSession):
+        """advance_phase from upkeep resets players and starts round 2."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        game.current_phase = GamePhase.upkeep
+        game.current_round = 1
+        # Mark all players as having passed (as they would be after combat)
+        for p in players:
+            p.has_passed = True
+            p.action_token_state = ActionTokenState.passed
+            p.action_counts = {"explore": 2}
+        await db_session.commit()
+        await db_session.refresh(game)
+
+        result = await advance_phase(db_session, game)
+        await db_session.refresh(result)
+
+        assert result.current_round == 2
+        assert result.current_phase == GamePhase.action
+
+        for p in players:
+            await db_session.refresh(p)
+
+        # All players should be reset for the new round
+        passed_count = sum(1 for p in players if p.has_passed)
+        assert passed_count == 0
+        active_count = sum(1 for p in players if p.is_active_turn)
+        assert active_count == 1
+
+    async def test_advance_phase_upkeep_round_8_ends_game(self, db_session: AsyncSession):
+        """After round 8 upkeep, game transitions to finished."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        game.current_phase = GamePhase.upkeep
+        game.current_round = 8
+        await db_session.commit()
+        await db_session.refresh(game)
+
+        await advance_phase(db_session, game)
+        await db_session.refresh(game)
+
+        assert game.status == GameStatus.finished
+
+
+# ---------------------------------------------------------------------------
+# Action dispatch – payload validation error branches
+# ---------------------------------------------------------------------------
+
+
+class TestActionDispatchPayloadErrors:
+    async def test_upgrade_missing_payload_raises(self, db_session: AsyncSession):
+        """UPGRADE without payload raises ValueError with descriptive message."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="UPGRADE action requires"):
+            await submit_action(db_session, game, players[0], ActionType.upgrade, None)
+
+    async def test_upgrade_missing_slots_raises(self, db_session: AsyncSession):
+        """UPGRADE with ship_type but no slots raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="UPGRADE action requires"):
+            await submit_action(
+                db_session, game, players[0], ActionType.upgrade,
+                {"ship_type": "interceptor"},
+            )
+
+    async def test_research_missing_payload_raises(self, db_session: AsyncSession):
+        """RESEARCH without payload raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="RESEARCH action requires"):
+            await submit_action(db_session, game, players[0], ActionType.research, None)
+
+    async def test_research_missing_tech_id_raises(self, db_session: AsyncSession):
+        """RESEARCH with payload but no tech_id raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="RESEARCH action requires"):
+            await submit_action(
+                db_session, game, players[0], ActionType.research, {}
+            )
+
+    async def test_move_missing_payload_raises(self, db_session: AsyncSession):
+        """MOVE without payload raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="MOVE action requires"):
+            await submit_action(db_session, game, players[0], ActionType.move, None)
+
+    async def test_move_missing_path_raises(self, db_session: AsyncSession):
+        """MOVE with ship_id but no path raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="MOVE action requires"):
+            await submit_action(
+                db_session, game, players[0], ActionType.move, {"ship_id": 1}
+            )
+
+    async def test_explore_missing_payload_raises(self, db_session: AsyncSession):
+        """EXPLORE without payload raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="EXPLORE action requires"):
+            await submit_action(db_session, game, players[0], ActionType.explore, None)
+
+    async def test_explore_missing_target_hex_raises(self, db_session: AsyncSession):
+        """EXPLORE with ship_id but no target_hex_id raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="EXPLORE action requires"):
+            await submit_action(
+                db_session, game, players[0], ActionType.explore, {"ship_id": 1}
+            )
+
+    async def test_influence_missing_payload_raises(self, db_session: AsyncSession):
+        """INFLUENCE without payload raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="INFLUENCE action requires"):
+            await submit_action(db_session, game, players[0], ActionType.influence, None)
+
+    async def test_colonize_missing_payload_raises(self, db_session: AsyncSession):
+        """COLONIZE without payload raises ValueError."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        with pytest.raises(ValueError, match="COLONIZE action requires"):
+            await submit_action(db_session, game, players[0], ActionType.colonize, None)

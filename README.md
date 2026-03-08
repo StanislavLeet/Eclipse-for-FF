@@ -191,7 +191,7 @@ venv/bin/alembic revision --autogenerate -m "describe change"
 | research | `/research` | Research technologies |
 | ships | `/ships` | Build ships, upgrade blueprints |
 | combat | `/combat` | Resolve combat, view logs |
-| council | `/council` | Galactic Council votes and resolutions |
+| diplomacy | `/diplomacy` | Ambassador exchange, relation state, traitor token |
 
 Interactive API docs: `GET /docs` (Swagger UI) or `GET /redoc`.
 
@@ -229,12 +229,14 @@ All `GameResponse` objects include a `deletion_status` field (null when no delet
 Tests use SQLite (`sqlite+aiosqlite:///./test.db`) — no PostgreSQL required.
 
 ```bash
-venv/bin/pytest                          # all 700+ tests
+venv/bin/pytest                          # all 1300+ tests
 venv/bin/pytest --cov=app -q             # with coverage summary
 venv/bin/pytest tests/test_combat.py -v  # single module
+venv/bin/pytest tests/rules/ -v         # rules-critical service tests only
 ```
 
-Coverage target: **80%+** (currently ~83%).
+Coverage target: **85%+** for rules-critical backend services (currently met).
+See [`docs/test-playbooks/full-game-checklist.md`](docs/test-playbooks/full-game-checklist.md) for the manual end-to-end playthrough checklist.
 
 ---
 

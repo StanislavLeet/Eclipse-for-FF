@@ -1,12 +1,17 @@
 """Diplomacy router — ambassador exchange endpoints."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.diplomacy import DiplomaticRelation
+from app.models.game import Game
+from app.models.player import Player
 from app.models.user import User
 from app.services.diplomacy_service import (
     accept_diplomacy,
@@ -17,6 +22,9 @@ from app.services.diplomacy_service import (
     get_relations_for_game,
     propose_diplomacy,
 )
+from app.services.notification_service import notify_diplomacy_broken, notify_diplomacy_proposed
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/games", tags=["diplomacy"])
 
@@ -104,9 +112,6 @@ async def propose(
     current_user: User = Depends(get_current_user),
 ):
     """Propose a diplomatic relation to another player."""
-    from sqlalchemy import select
-    from app.models.player import Player
-
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -119,9 +124,21 @@ async def propose(
             game_id, proposer.id, body.target_player_id, body.round_number, db
         )
         await db.commit()
-        return _relation_out(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    # Best-effort notification — never fail the request on email error
+    try:
+        game_result = await db.execute(select(Game).where(Game.id == game_id))
+        game = game_result.scalar_one_or_none()
+        target_result = await db.execute(select(Player).where(Player.id == body.target_player_id))
+        target = target_result.scalar_one_or_none()
+        if game and target:
+            await notify_diplomacy_proposed(db, game, proposer, target)
+    except Exception as exc:
+        logger.error("Failed to send diplomacy proposal notification: %s", exc)
+
+    return _relation_out(relation)
 
 
 @router.post("/{game_id}/diplomacy/{relation_id}/accept", response_model=RelationOut)
@@ -133,9 +150,6 @@ async def accept(
     current_user: User = Depends(get_current_user),
 ):
     """Accept a pending diplomatic proposal."""
-    from sqlalchemy import select
-    from app.models.player import Player
-
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -160,9 +174,6 @@ async def break_relation(
     current_user: User = Depends(get_current_user),
 ):
     """Break an active or pending diplomatic relation."""
-    from sqlalchemy import select
-    from app.models.player import Player
-
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -173,6 +184,21 @@ async def break_relation(
     try:
         relation = await break_diplomacy(game_id, player.id, relation_id, body.round_number, db)
         await db.commit()
-        return _relation_out(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    # Best-effort notification — never fail the request on email error
+    try:
+        game_result = await db.execute(select(Game).where(Game.id == game_id))
+        game = game_result.scalar_one_or_none()
+        other_id = (
+            relation.player_b_id if relation.player_a_id == player.id else relation.player_a_id
+        )
+        other_result = await db.execute(select(Player).where(Player.id == other_id))
+        other = other_result.scalar_one_or_none()
+        if game and other:
+            await notify_diplomacy_broken(db, game, player, other)
+    except Exception as exc:
+        logger.error("Failed to send diplomacy broken notification: %s", exc)
+
+    return _relation_out(relation)

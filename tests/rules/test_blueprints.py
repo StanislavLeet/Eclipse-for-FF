@@ -521,3 +521,262 @@ class TestFactionBlueprintInitialization:
         assert "electron_computer" in cruiser_bp.slots, (
             "Faction cruiser blueprint should include 'electron_computer'"
         )
+
+    async def test_player_no_faction_no_species_uses_default_slots(self, db_session: AsyncSession):
+        """initialize_blueprints falls back to ship_type.default_slots when no faction_id and no species."""
+        from app.models.game import Game, GamePhase, GameStatus
+        from app.models.user import User
+        from app.services.ship_service import initialize_blueprints
+
+        user = User(email="nospecies@example.com", username="nospecies_u", hashed_password="x")
+        db_session.add(user)
+        await db_session.flush()
+
+        game = Game(
+            name="nofaction-game",
+            status=GameStatus.active,
+            max_players=2,
+            current_round=1,
+            current_phase=GamePhase.action,
+            host_user_id=user.id,
+        )
+        db_session.add(game)
+        await db_session.flush()
+
+        from app.models.player import Player
+        player = Player(
+            game_id=game.id,
+            user_id=user.id,
+            faction_id=None,
+            species=None,
+            turn_order=0,
+        )
+        db_session.add(player)
+        await db_session.flush()
+
+        blueprints = await initialize_blueprints(player, db_session)
+        assert len(blueprints) == 4
+        for bp in blueprints:
+            assert bp.is_valid is not None
+
+
+# ---------------------------------------------------------------------------
+# build_ship and ship queries
+# ---------------------------------------------------------------------------
+
+
+class TestBuildShipService:
+    async def _setup(self, db: AsyncSession):
+        """Create a minimal active game with one player and blueprints."""
+        from app.models.game import Game, GamePhase, GameStatus
+        from app.models.hex_tile import HexTile, TileType
+        from app.models.player import Player
+        from app.models.user import User
+        from app.services.ship_service import initialize_blueprints
+
+        user = User(email="builder@example.com", username="builder_u", hashed_password="x")
+        db.add(user)
+        await db.flush()
+
+        game = Game(
+            name="build-test",
+            status=GameStatus.active,
+            max_players=2,
+            current_round=1,
+            current_phase=GamePhase.action,
+            host_user_id=user.id,
+        )
+        db.add(game)
+        await db.flush()
+
+        player = Player(
+            game_id=game.id,
+            user_id=user.id,
+            faction_id=None,
+            species=None,
+            turn_order=0,
+        )
+        db.add(player)
+        await db.flush()
+
+        # Create a homeworld hex tile
+        tile = HexTile(
+            game_id=game.id,
+            q=0, r=0,
+            owner_player_id=player.id,
+            tile_type=TileType.homeworld,
+        )
+        db.add(tile)
+        await db.flush()
+
+        await initialize_blueprints(player, db)
+        return game, player
+
+    async def test_build_ship_creates_ship_record(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship
+        game, player = await self._setup(db_session)
+
+        ship = await build_ship(player.id, game.id, "interceptor", db_session)
+        assert ship.id is not None
+        assert ship.ship_type == "interceptor"
+        assert ship.player_id == player.id
+        assert ship.game_id == game.id
+
+    async def test_build_ship_unknown_type_raises(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship
+        game, player = await self._setup(db_session)
+
+        with pytest.raises(ValueError):
+            await build_ship(player.id, game.id, "flying_saucer", db_session)
+
+    async def test_build_colony_ship_no_blueprint_required(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship
+        game, player = await self._setup(db_session)
+
+        ship = await build_ship(player.id, game.id, "colony_ship", db_session)
+        assert ship.ship_type == "colony_ship"
+        assert ship.hp_remaining == 1
+
+    async def test_get_ships_for_game(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship, get_ships_for_game
+        game, player = await self._setup(db_session)
+
+        await build_ship(player.id, game.id, "interceptor", db_session)
+        await build_ship(player.id, game.id, "cruiser", db_session)
+
+        ships = await get_ships_for_game(game.id, db_session)
+        ship_types = {s.ship_type for s in ships}
+        assert "interceptor" in ship_types
+        assert "cruiser" in ship_types
+
+    async def test_get_ships_for_player(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship, get_ships_for_player
+        game, player = await self._setup(db_session)
+
+        await build_ship(player.id, game.id, "interceptor", db_session)
+        ships = await get_ships_for_player(player.id, game.id, db_session)
+        assert len(ships) >= 1
+        assert all(s.player_id == player.id for s in ships)
+
+    async def test_get_ships_for_tile(self, db_session: AsyncSession):
+        from app.services.ship_service import build_ship, get_ships_for_tile
+        game, player = await self._setup(db_session)
+
+        ship = await build_ship(player.id, game.id, "interceptor", db_session)
+        if ship.hex_tile_id is not None:
+            ships_on_tile = await get_ships_for_tile(ship.hex_tile_id, db_session)
+            assert any(s.id == ship.id for s in ships_on_tile)
+
+    async def test_blueprint_not_found_for_upgrade_raises(self, db_session: AsyncSession):
+        from app.services.ship_service import apply_upgrade
+        game, player = await self._setup(db_session)
+
+        # Use a player with no blueprints created manually
+        from app.models.user import User
+        from app.models.player import Player
+        user2 = User(email="empty@example.com", username="empty_u", hashed_password="x")
+        db_session.add(user2)
+        await db_session.flush()
+        player2 = Player(game_id=game.id, user_id=user2.id, turn_order=1)
+        db_session.add(player2)
+        await db_session.flush()
+
+        with pytest.raises(ValueError, match="not found"):
+            await apply_upgrade(
+                player_id=player2.id,
+                ship_type="interceptor",
+                new_slots=["nuclear_source", "electron_cannon", "electron_drive", None],
+                owned_tech_ids=set(),
+                db=db_session,
+            )
+
+    async def test_upgrade_wrong_slot_count_raises(self, db_session: AsyncSession):
+        from app.services.ship_service import apply_upgrade
+        game, player = await self._setup(db_session)
+
+        # interceptor has 4 slots; pass only 2
+        with pytest.raises(ValueError, match="slots"):
+            await apply_upgrade(
+                player_id=player.id,
+                ship_type="interceptor",
+                new_slots=["nuclear_source", "electron_cannon"],
+                owned_tech_ids=set(),
+                db=db_session,
+            )
+
+    async def test_upgrade_unknown_component_raises(self, db_session: AsyncSession):
+        from app.services.ship_service import apply_upgrade
+        game, player = await self._setup(db_session)
+
+        with pytest.raises(ValueError):
+            await apply_upgrade(
+                player_id=player.id,
+                ship_type="interceptor",
+                new_slots=["nuclear_source", "FAKE_CANNON", "electron_drive", None],
+                owned_tech_ids=set(),
+                db=db_session,
+            )
+
+    async def test_upgrade_power_imbalance_raises(self, db_session: AsyncSession):
+        from app.services.ship_service import apply_upgrade
+        game, player = await self._setup(db_session)
+
+        # No reactor + cannons = negative power balance
+        with pytest.raises(ValueError, match="power balance"):
+            await apply_upgrade(
+                player_id=player.id,
+                ship_type="interceptor",
+                new_slots=["electron_cannon", "electron_cannon", "electron_drive", None],
+                owned_tech_ids=set(),
+                db=db_session,
+            )
+
+    async def test_get_blueprint_returns_none_for_missing(self, db_session: AsyncSession):
+        from app.services.ship_service import get_blueprint
+        result = await get_blueprint(99999, "interceptor", db_session)
+        assert result is None
+
+    async def test_get_blueprint_returns_record_for_existing(self, db_session: AsyncSession):
+        from app.services.ship_service import get_blueprint
+        game, player = await self._setup(db_session)
+        bp = await get_blueprint(player.id, "interceptor", db_session)
+        assert bp is not None
+        assert bp.ship_type == "interceptor"
+
+    async def test_orion_hegemony_species_default_has_extra_cannon(self, db_session: AsyncSession):
+        """_get_default_slots for Orion Hegemony interceptor adds an extra cannon."""
+        from app.models.game import Game, GamePhase, GameStatus
+        from app.models.player import Player, Species
+        from app.models.user import User
+        from app.services.ship_service import initialize_blueprints
+
+        user = User(email="orion@example.com", username="orion_u", hashed_password="x")
+        db_session.add(user)
+        await db_session.flush()
+
+        game = Game(
+            name="orion-species-game",
+            status=GameStatus.active,
+            max_players=2,
+            current_round=1,
+            current_phase=GamePhase.action,
+            host_user_id=user.id,
+        )
+        db_session.add(game)
+        await db_session.flush()
+
+        # Create player with species (not faction_id) to hit the species fallback
+        player = Player(
+            game_id=game.id,
+            user_id=user.id,
+            faction_id=None,
+            species=Species.orion_hegemony,
+            turn_order=0,
+        )
+        db_session.add(player)
+        await db_session.flush()
+
+        blueprints = await initialize_blueprints(player, db_session)
+        interceptor_bp = next(bp for bp in blueprints if bp.ship_type == "interceptor")
+        cannon_count = sum(1 for c in interceptor_bp.slots if c and "cannon" in c)
+        assert cannon_count >= 2

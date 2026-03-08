@@ -30,7 +30,7 @@ from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
 from app.models.system import System
 from app.models.user import User
-from app.services.exploration_service import execute_explore, execute_influence
+from app.services.exploration_service import execute_explore, execute_influence, get_full_map
 from app.services.movement_service import (
     are_hexes_wormhole_connected,
     direction_between,
@@ -846,3 +846,117 @@ class TestWormholeConnectivity:
 
         connected = await are_hexes_wormhole_connected(db_session, source, unexplored)
         assert connected is False
+
+
+# ---------------------------------------------------------------------------
+# get_full_map service coverage
+# ---------------------------------------------------------------------------
+
+
+class TestGetFullMap:
+    async def test_get_full_map_returns_all_tiles(self, db_session: AsyncSession):
+        """get_full_map returns every tile for the game."""
+        game = await _make_game(db_session)
+        await _make_player(db_session, game.id)
+
+        source = await _make_explored_hex(db_session, game.id, 0, 0, wormholes=[EAST])
+        unexplored = await _make_unexplored_hex(db_session, game.id, 1, 0)
+
+        result = await get_full_map(db_session, game.id)
+        tile_ids = {entry["id"] for entry in result}
+        assert source.id in tile_ids
+        assert unexplored.id in tile_ids
+
+    async def test_get_full_map_includes_system_for_explored(self, db_session: AsyncSession):
+        """Explored tiles that have a System record include system data."""
+        game = await _make_game(db_session)
+        source = await _make_explored_hex(db_session, game.id, 0, 0, wormholes=[EAST])
+
+        result = await get_full_map(db_session, game.id)
+        source_entry = next(e for e in result if e["id"] == source.id)
+        assert source_entry["system"] is not None
+        assert "name" in source_entry["system"]
+
+    async def test_get_full_map_includes_ships(self, db_session: AsyncSession):
+        """Ships on a tile appear in the ships list for that tile's entry."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+
+        source = await _make_explored_hex(db_session, game.id, 0, 0, wormholes=[EAST])
+        ship = await _make_ship(db_session, game.id, player.id, source.id)
+
+        result = await get_full_map(db_session, game.id)
+        source_entry = next(e for e in result if e["id"] == source.id)
+        ship_ids = [s["id"] for s in source_entry["ships"]]
+        assert ship.id in ship_ids
+
+    async def test_get_full_map_unexplored_has_no_system(self, db_session: AsyncSession):
+        """Unexplored tiles without a System record have system=None."""
+        game = await _make_game(db_session)
+        unexplored = await _make_unexplored_hex(db_session, game.id, 1, 0)
+
+        result = await get_full_map(db_session, game.id)
+        entry = next((e for e in result if e["id"] == unexplored.id), None)
+        if entry is not None:
+            assert entry["system"] is None
+
+
+# ---------------------------------------------------------------------------
+# explore_service error paths
+# ---------------------------------------------------------------------------
+
+
+class TestExploreErrorPaths:
+    async def test_execute_explore_unknown_ship_raises(self, db_session: AsyncSession):
+        """execute_explore with an invalid ship_id raises ValueError."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+        target = await _make_unexplored_hex(db_session, game.id, 1, 0)
+
+        with pytest.raises(ValueError, match="not found"):
+            await execute_explore(db_session, game.id, player.id, 99999, target.id)
+
+    async def test_execute_explore_wrong_game_ship_raises(self, db_session: AsyncSession):
+        """execute_explore when ship belongs to another game raises ValueError."""
+        game = await _make_game(db_session)
+        other_game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+        other_source = await _make_explored_hex(db_session, other_game.id, 0, 0, wormholes=[EAST])
+
+        ship = await _make_ship(db_session, other_game.id, player.id, other_source.id)
+        target = await _make_unexplored_hex(db_session, game.id, 1, 0)
+
+        with pytest.raises(ValueError):
+            await execute_explore(db_session, game.id, player.id, ship.id, target.id)
+
+    async def test_execute_explore_unowned_ship_raises(self, db_session: AsyncSession):
+        """execute_explore rejects ships belonging to another player."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+        other_player = await _make_player(db_session, game.id, turn_order=1)
+        source = await _make_explored_hex(db_session, game.id, 0, 0, wormholes=[EAST])
+        target = await _make_unexplored_hex(db_session, game.id, 1, 0)
+
+        ship = await _make_ship(db_session, game.id, other_player.id, source.id)
+
+        with pytest.raises(ValueError, match="do not own"):
+            await execute_explore(db_session, game.id, player.id, ship.id, target.id)
+
+    async def test_execute_influence_unknown_hex_raises(self, db_session: AsyncSession):
+        """execute_influence with an invalid hex_tile_id raises ValueError."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+
+        with pytest.raises(ValueError, match="not found"):
+            await execute_influence(db_session, game.id, player.id, 99999)
+
+    async def test_execute_influence_wrong_game_hex_raises(self, db_session: AsyncSession):
+        """execute_influence rejects a hex from another game."""
+        game = await _make_game(db_session)
+        other_game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+
+        other_hex = await _make_explored_hex(db_session, other_game.id, 0, 0, wormholes=[EAST])
+
+        with pytest.raises(ValueError):
+            await execute_influence(db_session, game.id, player.id, other_hex.id)
