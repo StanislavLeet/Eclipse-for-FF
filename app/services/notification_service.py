@@ -34,7 +34,7 @@ async def notify_turn_change(db: AsyncSession, game: Game, next_player: Player) 
         logger.warning("No email found for player %s (user_id=%s)", next_player.id, next_player.user_id)
         return
 
-    phase = game.current_phase.value if game.current_phase else "activation"
+    phase = game.current_phase.value if game.current_phase else "action"
     subject = f"Eclipse: It's your turn in '{game.name}'"
     body = (
         f"Hello!\n\n"
@@ -66,6 +66,52 @@ async def notify_game_started(db: AsyncSession, game: Game, players: list[Player
             f"Good luck!\n"
         )
         await send_email(email, subject, body)
+
+
+async def notify_diplomacy_proposed(
+    db: AsyncSession,
+    game: Game,
+    proposer: Player,
+    target: Player,
+) -> None:
+    """Notify the target player that they have received a diplomacy proposal."""
+    email = await _get_user_email(db, target.user_id)
+    if not email:
+        logger.warning("No email found for player %s (user_id=%s)", target.id, target.user_id)
+        return
+
+    subject = f"Eclipse: Diplomacy proposed in '{game.name}'"
+    body = (
+        f"Hello!\n\n"
+        f"Player {proposer.id} has proposed a diplomatic agreement with you in '{game.name}'.\n"
+        f"Round: {game.current_round}\n\n"
+        f"Accept or decline here: {_game_link(game)}\n\n"
+        f"Good luck!\n"
+    )
+    await send_email(email, subject, body)
+
+
+async def notify_diplomacy_broken(
+    db: AsyncSession,
+    game: Game,
+    breaker: Player,
+    other: Player,
+) -> None:
+    """Notify the affected player that their diplomatic relation has been broken."""
+    email = await _get_user_email(db, other.user_id)
+    if not email:
+        logger.warning("No email found for player %s (user_id=%s)", other.id, other.user_id)
+        return
+
+    subject = f"Eclipse: Diplomacy broken in '{game.name}'"
+    body = (
+        f"Hello!\n\n"
+        f"Player {breaker.id} has broken the diplomatic agreement with you in '{game.name}'.\n"
+        f"Round: {game.current_round}\n\n"
+        f"Click here to view the game: {_game_link(game)}\n\n"
+        f"Good luck!\n"
+    )
+    await send_email(email, subject, body)
 
 
 async def notify_game_ended(

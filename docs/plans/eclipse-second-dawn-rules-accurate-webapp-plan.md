@@ -311,13 +311,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/services/turn_engine.py`
 - Create: `tests/integration/test_notifications.py`
 
-- [ ] Preserve async multiplayer notifications while updating message content to the rules-accurate phase and action vocabulary
-- [ ] Send notification email when it becomes a player's action opportunity in async play
-- [ ] Send notification email when diplomacy is proposed/broken, game starts, and game ends
-- [ ] Keep a simple retry/error-logging strategy suitable for private deployment
-- [ ] Add a lightweight status endpoint so players can check game state without relying solely on email
-- [ ] Write tests: turn notification, start notification, end notification, diplomacy event notification, message content correctness
-- [ ] Run test suite - must pass before task 18
+- [x] Preserve async multiplayer notifications while updating message content to the rules-accurate phase and action vocabulary
+- [x] Send notification email when it becomes a player's action opportunity in async play
+- [x] Send notification email when diplomacy is proposed/broken, game starts, and game ends
+- [x] Keep a simple retry/error-logging strategy suitable for private deployment
+- [x] Add a lightweight status endpoint so players can check game state without relying solely on email
+- [x] Write tests: turn notification, start notification, end notification, diplomacy event notification, message content correctness
+- [x] Run test suite - must pass before task 18
 
 ### Task 18: Frontend Board Rendering and Rules-Critical Visual State
 
