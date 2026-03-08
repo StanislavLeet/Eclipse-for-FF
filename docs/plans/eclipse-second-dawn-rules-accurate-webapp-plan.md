@@ -295,13 +295,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/models/player.py`
 - Create: `tests/rules/test_scoring.py`
 
-- [ ] Replace incorrect VP sources with rules-accurate scoring sources: printed sector VP, reputation tiles, VP discovery tiles, monoliths, technology track VP, faction bonus VP, diplomacy/ambassador VP where applicable, traitor-token penalty
-- [ ] Remove direct VP-for-destroyed-ships and flat VP-per-controlled-system logic
-- [ ] Implement end-game trigger at the correct round limit and freeze the final state cleanly
-- [ ] Produce a full final scoring breakdown per player for API and frontend display
-- [ ] Implement tiebreakers according to the chosen official/house interpretation documented for the private deployment
-- [ ] Write tests: scoring categories, traitor penalty, sector printed VP, reputation tally, monolith scoring, end-game trigger, tiebreaker
-- [ ] Run test suite - must pass before task 17
+- [x] Replace incorrect VP sources with rules-accurate scoring sources: printed sector VP, reputation tiles, VP discovery tiles, monoliths, technology track VP, faction bonus VP, diplomacy/ambassador VP where applicable, traitor-token penalty
+- [x] Remove direct VP-for-destroyed-ships and flat VP-per-controlled-system logic
+- [x] Implement end-game trigger at the correct round limit and freeze the final state cleanly
+- [x] Produce a full final scoring breakdown per player for API and frontend display
+- [x] Implement tiebreakers according to the chosen official/house interpretation documented for the private deployment
+- [x] Write tests: scoring categories, traitor penalty, sector printed VP, reputation tally, monolith scoring, end-game trigger, tiebreaker
+- [x] Run test suite - must pass before task 17
 
 ### Task 17: Email Notifications and Async Multiplayer Handoff
 

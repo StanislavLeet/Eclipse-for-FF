@@ -92,6 +92,7 @@ async def _create_hex(
     owner_player_id: int | None = None,
     q: int = 0,
     r: int = 0,
+    tile_template_id: str | None = None,
 ) -> HexTile:
     hex_tile = HexTile(
         game_id=game.id,
@@ -100,6 +101,7 @@ async def _create_hex(
         tile_type=TileType.inner,
         is_explored=True,
         owner_player_id=owner_player_id,
+        tile_template_id=tile_template_id,
     )
     db.add(hex_tile)
     await db.flush()
@@ -207,13 +209,13 @@ class TestTechVP:
 
 
 class TestFinalVP:
-    async def test_final_vp_adds_colony_and_tech(self, db_session: AsyncSession):
+    async def test_final_vp_adds_sector_and_tech(self, db_session: AsyncSession):
         user = await _create_user(db_session, "final1@example.com")
         game = await _create_game(db_session)
-        player = await _create_player(db_session, game, user, vp=3)  # 3 ongoing VP
-        # 2 owned hexes
-        await _create_hex(db_session, game, owner_player_id=player.id, q=0, r=0)
-        await _create_hex(db_session, game, owner_player_id=player.id, q=1, r=0)
+        player = await _create_player(db_session, game, user)
+        # 2 owned hexes with tile template "I01" (printed_vp=2 each)
+        await _create_hex(db_session, game, owner_player_id=player.id, q=0, r=0, tile_template_id="I01")
+        await _create_hex(db_session, game, owner_player_id=player.id, q=1, r=0, tile_template_id="I01")
         # Monolith tech (+2 VP at game end)
         db_session.add(PlayerTechnology(player_id=player.id, tech_id="monolith", acquired_round=1))
         await db_session.flush()
@@ -221,26 +223,25 @@ class TestFinalVP:
         sorted_players = await calculate_final_vp(db_session, game)
         await db_session.refresh(player)
 
-        assert player.vp_count == 7  # 3 ongoing + 2 colony + 2 tech
-        assert player.vp_breakdown is not None
-        assert player.vp_breakdown["ongoing"] == 3
-        assert player.vp_breakdown["colony"] == 2
-        assert player.vp_breakdown["tech"] == 2
-        assert player.vp_breakdown["total"] == 7
+        assert player.vp_count == 6  # 4 sector (2×2) + 2 tech
+        assert player.score_breakdown is not None
+        assert player.score_breakdown["sector"] == 4
+        assert player.score_breakdown["tech"] == 2
+        assert player.score_breakdown["total"] == 6
         assert sorted_players[0].id == player.id
 
     async def test_final_vp_no_extras(self, db_session: AsyncSession):
         user = await _create_user(db_session, "final2@example.com")
         game = await _create_game(db_session)
-        player = await _create_player(db_session, game, user, vp=5)
+        player = await _create_player(db_session, game, user)
 
         await calculate_final_vp(db_session, game)
         await db_session.refresh(player)
 
-        assert player.vp_count == 5
-        assert player.vp_breakdown["ongoing"] == 5
-        assert player.vp_breakdown["colony"] == 0
-        assert player.vp_breakdown["tech"] == 0
+        assert player.vp_count == 0
+        assert player.score_breakdown["sector"] == 0
+        assert player.score_breakdown["tech"] == 0
+        assert player.score_breakdown["total"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -297,22 +298,26 @@ class TestEndGameTrigger:
     async def test_finalize_game_updates_vp(self, db_session: AsyncSession):
         user = await _create_user(db_session, "end2@example.com")
         game = await _create_game(db_session, round_num=8)
-        player = await _create_player(db_session, game, user, vp=3)
-        # 1 hex owned
-        await _create_hex(db_session, game, owner_player_id=player.id, q=0, r=0)
+        player = await _create_player(db_session, game, user)
+        # 1 hex owned with template I01 (printed_vp=2)
+        await _create_hex(db_session, game, owner_player_id=player.id, q=0, r=0, tile_template_id="I01")
 
         await finalize_game(db_session, game)
         await db_session.refresh(player)
 
-        assert player.vp_count == 4  # 3 ongoing + 1 colony
-        assert player.vp_breakdown is not None
+        assert player.vp_count == 2  # printed sector VP
+        assert player.score_breakdown is not None
 
     async def test_finalize_returns_winner(self, db_session: AsyncSession):
         user1 = await _create_user(db_session, "end3a@example.com")
         user2 = await _create_user(db_session, "end3b@example.com")
         game = await _create_game(db_session, round_num=8)
-        p1 = await _create_player(db_session, game, user1, vp=10, turn_order=1)
-        await _create_player(db_session, game, user2, vp=5, turn_order=2)
+        p1 = await _create_player(db_session, game, user1, turn_order=1)
+        await _create_player(db_session, game, user2, turn_order=2)
+        # p1 owns 5 hexes with I01 template (2VP each = 10VP)
+        for i in range(5):
+            await _create_hex(db_session, game, owner_player_id=p1.id, q=i, r=i, tile_template_id="I01")
+        await db_session.flush()
 
         winner = await finalize_game(db_session, game)
         assert winner is not None
