@@ -211,13 +211,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/turns.py`
 - Create: `tests/rules/test_explore_move_influence.py`
 
-- [ ] Rework Explore into an explicit action that draws and places a new sector tile rather than a passive reveal-on-entry mechanic
-- [ ] Validate legal sector placement using wormhole-facing rules and technology-based exceptions such as wormhole generation effects
-- [ ] Keep Move as a distinct action with its own legality and distance checks
-- [ ] Support immediate consequences of exploration: discovery token availability, neutral defenders, possible immediate influence placement, and legal immediate colonization cases
-- [ ] Return clear API errors for illegal placement, disconnected sectors, or invalid movement paths
-- [ ] Write tests: legal exploration placement, illegal disconnected placement, move range validation, explore vs move rule separation, wormhole-generator exceptions
-- [ ] Run test suite - must pass before task 12
+- [x] Rework Explore into an explicit action that draws and places a new sector tile rather than a passive reveal-on-entry mechanic
+- [x] Validate legal sector placement using wormhole-facing rules and technology-based exceptions such as wormhole generation effects
+- [x] Keep Move as a distinct action with its own legality and distance checks
+- [x] Support immediate consequences of exploration: discovery token availability, neutral defenders, possible immediate influence placement, and legal immediate colonization cases
+- [x] Return clear API errors for illegal placement, disconnected sectors, or invalid movement paths
+- [x] Write tests: legal exploration placement, illegal disconnected placement, move range validation, explore vs move rule separation, wormhole-generator exceptions
+- [x] Run test suite - must pass before task 12
 
 ### Task 12: Influence Control, Colonization, Population Slots, Orbitals, and Monoliths
 

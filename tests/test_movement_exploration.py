@@ -727,7 +727,9 @@ class TestExecuteExplore:
         assert result["hex_revealed"] == target.id
         await db_session.refresh(target)
         assert target.is_explored is True
-        assert target.owner_player_id == player.id
+        # Sector is NOT auto-claimed by explore; INFLUENCE action must be used to claim.
+        assert target.owner_player_id is None
+        assert result["sector_claimed"] is False
 
     async def test_explore_already_explored_hex_raises(self, db_session: AsyncSession):
         game, player = await _make_minimal_game_and_player(db_session)
@@ -763,7 +765,13 @@ class TestExecuteExplore:
                 target_hex_id=target.id,
             )
 
-    async def test_explore_no_influence_discs_raises(self, db_session: AsyncSession):
+    async def test_explore_succeeds_even_with_no_influence_discs(self, db_session: AsyncSession):
+        """Explore does NOT require influence discs; disc cost is only for INFLUENCE action.
+
+        A player can explore into a sector even if they have no influence discs
+        left.  They will not be able to claim it (INFLUENCE would fail), but the
+        tile reveal and ship movement should still succeed.
+        """
         game, player = await _make_minimal_game_and_player(db_session)
         await initialize_discovery_deck(db_session, game.id)
 
@@ -790,14 +798,20 @@ class TestExecuteExplore:
         )
         ship = await _make_ship(db_session, game.id, player.id, source.id)
 
-        with pytest.raises(ValueError, match="influence discs"):
-            await execute_explore(
-                db=db_session,
-                game_id=game.id,
-                player_id=player.id,
-                ship_id=ship.id,
-                target_hex_id=target.id,
-            )
+        # Should NOT raise — explore no longer consumes or checks influence discs
+        result = await execute_explore(
+            db=db_session,
+            game_id=game.id,
+            player_id=player.id,
+            ship_id=ship.id,
+            target_hex_id=target.id,
+        )
+
+        await db_session.refresh(target)
+        assert target.is_explored is True
+        # Sector is unclaimed; INFLUENCE would fail but explore itself succeeded
+        assert target.owner_player_id is None
+        assert result["sector_claimed"] is False
 
     async def test_explore_places_ancient_ships(self, db_session: AsyncSession):
         game, player = await _make_minimal_game_and_player(db_session)

@@ -294,6 +294,7 @@ async def submit_action(
             player_id=player.id,
             ship_id=payload["ship_id"],
             target_hex_id=payload["target_hex_id"],
+            rotation=payload.get("rotation"),
         )
 
     if action_type == ActionType.influence:

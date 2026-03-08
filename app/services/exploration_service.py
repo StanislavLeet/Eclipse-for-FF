@@ -3,13 +3,34 @@
 Handles the EXPLORE action: revealing unexplored sectors, placing ancient ships,
 drawing and applying discovery tiles.
 
+Rules-accurate EXPLORE behaviour (Task 11):
+- EXPLORE is an explicit primary action.  The player chooses:
+    1. An empty/unexplored hex position adjacent (via wormhole) to their ship.
+    2. A rotation (0-5) for the sector tile placed there.
+- The wormhole on the source sector that faces the new hex MUST be matched by
+  a wormhole on the placed tile (pointing back).  At least one wormhole
+  connection must be established.
+- After tile placement the ship moves into the new sector.
+- Ancient ships (neutral defenders) are placed if the template requires them.
+- A discovery tile is drawn if the template has one.
+- The sector is NOT automatically claimed.  The player must use a separate
+  INFLUENCE action (spending an additional influence disc) to claim ownership.
+
 Also handles the INFLUENCE action: placing an influence disc on an explored,
-unowned sector that the player occupies with a ship.
+unowned sector that the player occupies with a ship.  Claiming a sector costs
+one influence disc from the player's supply (separate from the action cost
+disc already placed by the turn engine's escalating cost track).
 
 Discovery deck:
 - Initialized at game start (shuffled list of all templates).
 - On EXPLORE, the lowest draw_order undrawn tile is drawn.
 - The tile's effect is immediately applied to the player's resources/VP.
+
+Wormhole generator exceptions:
+- Future technology effects (e.g. Warp Portal) can bypass the wormhole
+  adjacency requirement; the movement_service exposes a helper for this.
+  For now no such technology is active, so all exploration requires an
+  aligned wormhole connection.
 """
 
 import random
@@ -236,13 +257,23 @@ async def execute_explore(
     player_id: int,
     ship_id: int,
     target_hex_id: int,
+    rotation: int | None = None,
 ) -> dict:
     """Execute an EXPLORE action.
 
     The ship at its current location moves into an adjacent unexplored hex,
-    revealing it.  The player must have enough influence discs to claim the
-    new system (one additional disc beyond the action disc already used by
-    the turn engine).
+    revealing it.  The placed tile is rotated so that at least one wormhole
+    connects back to the source sector.
+
+    The sector is NOT automatically claimed — the player must separately
+    use the INFLUENCE action to place an influence disc and claim ownership.
+
+    Args:
+        ship_id:       The ship performing the exploration.
+        target_hex_id: The unexplored hex to reveal.
+        rotation:      Tile rotation (0-5).  If provided, the tile's rotation
+                       is updated to this value before wormhole validation.
+                       If None, the tile's pre-assigned rotation is used.
 
     Returns a summary dict of what happened.
     Raises ValueError on any validation failure.
@@ -277,7 +308,7 @@ async def execute_explore(
             f"Hex {target_hex_id} is already explored — use MOVE to enter it"
         )
 
-    # --- validate adjacency and wormhole connection ---
+    # --- validate adjacency ---
     from app.services.movement_service import direction_between
     direction = direction_between(
         source_hex.q, source_hex.r, target_hex.q, target_hex.r
@@ -288,29 +319,27 @@ async def execute_explore(
             f"ship's current hex ({source_hex.q},{source_hex.r})"
         )
 
+    # --- apply player-chosen rotation before wormhole check ---
+    if rotation is not None:
+        if not (0 <= rotation <= 5):
+            raise ValueError(f"Invalid rotation {rotation}: must be in range 0-5")
+        target_hex.rotation = rotation
+
+    # --- validate wormhole connection with the (possibly updated) rotation ---
     connected = await are_hexes_wormhole_connected(db, source_hex, target_hex)
     if not connected:
         raise ValueError(
             f"No wormhole connection from ({source_hex.q},{source_hex.r}) "
-            f"to ({target_hex.q},{target_hex.r})"
+            f"to ({target_hex.q},{target_hex.r}) at rotation {target_hex.rotation}. "
+            "Choose a rotation that aligns a wormhole from the new sector "
+            "back to the source sector."
         )
 
-    # --- validate influence discs (need 1 more after action disc already used) ---
-    resources = await get_player_resources(player_id, db)
-    if resources is None:
-        raise ValueError("Player has no resources record")
-    remaining = resources.influence_discs_total - resources.influence_discs_used
-    if remaining < 1:
-        raise ValueError(
-            "No influence discs remaining to claim the explored system — "
-            "cannot explore (would have to retreat)"
-        )
-
-    # --- reveal the hex ---
+    # --- reveal the hex (creates System record with rotated wormholes) ---
     target_hex.is_explored = True
     system = await _reveal_hex(db, target_hex)
 
-    # --- place ancient ships ---
+    # --- place ancient ships (neutral defenders) ---
     ancient_count = system.ancient_ships_count
     ancient_ships = []
     if ancient_count > 0:
@@ -318,12 +347,10 @@ async def execute_explore(
             db, game_id, target_hex.id, ancient_count
         )
 
-    # --- claim the hex (place influence disc) ---
-    target_hex.owner_player_id = player_id
-    await use_influence_disc(player_id, db)
-
-    # --- move ship to new hex ---
+    # --- move ship into the new sector ---
     ship.hex_tile_id = target_hex.id
+
+    # Note: sector is NOT auto-claimed.  Use INFLUENCE action to claim ownership.
 
     # --- draw and apply discovery tile ---
     discovery_summary: dict | None = None
@@ -345,6 +372,8 @@ async def execute_explore(
         "planets": system.planets,
         "wormholes": system.wormholes,
         "ancient_ships_placed": len(ancient_ships),
+        "has_defenders": len(ancient_ships) > 0,
+        "sector_claimed": False,
         "discovery": discovery_summary,
     }
 
@@ -416,6 +445,10 @@ async def execute_influence(
             "must have a ship present to place influence"
         )
 
+    # Consume one influence disc to place on the claimed sector.
+    # The action cost disc is already deducted by the turn engine; this is
+    # the additional disc spent to actually claim the sector.
+    await use_influence_disc(player_id, db)
     hex_tile.owner_player_id = player_id
     await db.flush()
 
