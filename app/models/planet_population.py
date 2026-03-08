@@ -12,8 +12,14 @@ class PlanetPopulation(Base):
     One row per cube on the board.  When a cube is removed (bankruptcy or
     combat), the row is deleted.
 
-    population_type is one of: "orbital" (money planets),
-    "advanced" (science planets), "gauss" (materials planets).
+    population_type is one of: "money", "science", "materials" — matching
+    the resource type of the planet slot the cube occupies.  Players without
+    Orbital/Morphogenesis technology must place a cube type that matches the
+    planet type; those technologies relax this restriction.
+
+    Advanced planets (planet["advanced"] == True) produce 2 resources during
+    upkeep instead of the standard 1; this is determined by the System.planets
+    data and not stored here.
     """
 
     __tablename__ = "planet_populations"

@@ -8,6 +8,7 @@ from app.models.game_action import ActionType, GameAction  # noqa: F401
 from app.models.game_tech_market import GameTechMarket  # noqa: F401
 from app.models.game_deletion import GameDeletionApproval, GameDeletionRequest, GameDeletionRequestStatus  # noqa: F401
 from app.models.game_invite import GameInvite  # noqa: F401
+from app.models.hex_structure import HexStructure  # noqa: F401
 from app.models.hex_tile import HexTile, TileType  # noqa: F401
 from app.models.planet_population import PlanetPopulation  # noqa: F401
 from app.models.player import Player  # noqa: F401

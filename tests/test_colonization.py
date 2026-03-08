@@ -161,7 +161,7 @@ async def test_colonize_success_money_planet(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
+    # Colony ships are supply tokens in resources.colony_ships (=3 by default)
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
@@ -186,7 +186,6 @@ async def test_colonize_success_science_planet(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
     assert result["cube_type"] == "science"
@@ -198,26 +197,30 @@ async def test_colonize_success_materials_planet(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
     assert result["cube_type"] == "materials"
 
 
-async def test_colonize_consumes_colony_ship(db_session: AsyncSession):
+async def test_colonize_consumes_colony_ship_token(db_session: AsyncSession):
+    """Colony ships are supply tokens; one is decremented from resources.colony_ships."""
     game, player = await _make_game_and_player(db_session)
     planets = [{"type": "money", "advanced": False}]
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    colony_ship = await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
-    ship_id = colony_ship.id
+
+    # Get initial colony ship count from supply (NOT a Ship record)
+    res_result = await db_session.execute(
+        select(PlayerResources).where(PlayerResources.player_id == player.id)
+    )
+    resources = res_result.scalar_one()
+    ships_before = resources.colony_ships
 
     await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
-    # Colony ship must be gone
-    result = await db_session.execute(select(Ship).where(Ship.id == ship_id))
-    assert result.scalar_one_or_none() is None
+    await db_session.refresh(resources)
+    assert resources.colony_ships == ships_before - 1
 
 
 async def test_colonize_deducts_cube_from_supply(db_session: AsyncSession):
@@ -226,7 +229,6 @@ async def test_colonize_deducts_cube_from_supply(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     # Before: 5 money cubes
     res_result = await db_session.execute(
@@ -242,12 +244,20 @@ async def test_colonize_deducts_cube_from_supply(db_session: AsyncSession):
 
 
 async def test_colonize_rejects_no_colony_ship(db_session: AsyncSession):
+    """Colonize fails when player's colony_ships supply is 0."""
     game, player = await _make_game_and_player(db_session)
     planets = [{"type": "money", "advanced": False}]
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    # No colony ship added
+
+    # Deplete colony ships in supply
+    res_result = await db_session.execute(
+        select(PlayerResources).where(PlayerResources.player_id == player.id)
+    )
+    resources = res_result.scalar_one()
+    resources.colony_ships = 0
+    await db_session.flush()
 
     with pytest.raises(ValueError, match="colony ship"):
         await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
@@ -275,8 +285,6 @@ async def test_colonize_rejects_unowned_hex(db_session: AsyncSession):
     db_session.add(system)
     await db_session.flush()
 
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
-
     with pytest.raises(ValueError, match="not owned by you"):
         await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
@@ -302,8 +310,6 @@ async def test_colonize_rejects_unexplored_hex(db_session: AsyncSession):
     db_session.add(system)
     await db_session.flush()
 
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
-
     with pytest.raises(ValueError, match="not been explored"):
         await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
@@ -314,7 +320,6 @@ async def test_colonize_rejects_invalid_planet_slot(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     with pytest.raises(ValueError, match="out of range"):
         await execute_colonize(db_session, game.id, player.id, hex_tile.id, 5)
@@ -326,17 +331,15 @@ async def test_colonize_rejects_slot_already_occupied(db_session: AsyncSession):
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
-    # Pre-place a cube on slot 0
+    # Pre-place a cube on slot 0 (using correct type name: "money")
     existing_pop = PlanetPopulation(
         hex_tile_id=hex_tile.id,
         planet_slot=0,
-        population_type="orbital",
+        population_type="money",
         owner_player_id=player.id,
     )
     db_session.add(existing_pop)
     await db_session.flush()
-
-    await _add_colony_ship(db_session, game.id, player.id, hex_tile.id)
 
     with pytest.raises(ValueError, match="already occupied"):
         await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
@@ -385,15 +388,14 @@ async def test_colonize_max_population_enforced(db_session: AsyncSession):
 
     # Occupy both slots
     db_session.add(PlanetPopulation(
-        hex_tile_id=hex2.id, planet_slot=0, population_type="orbital", owner_player_id=player.id
+        hex_tile_id=hex2.id, planet_slot=0, population_type="money", owner_player_id=player.id
     ))
     db_session.add(PlanetPopulation(
-        hex_tile_id=hex2.id, planet_slot=1, population_type="advanced", owner_player_id=player.id
+        hex_tile_id=hex2.id, planet_slot=1, population_type="science", owner_player_id=player.id
     ))
     await db_session.flush()
 
     # Now try to colonize a (nonexistent) slot 2
-    await _add_colony_ship(db_session, game.id, player.id, hex2.id)
     with pytest.raises(ValueError, match="out of range|maximum population"):
         await execute_colonize(db_session, game.id, player.id, hex2.id, 2)
 
@@ -584,7 +586,7 @@ async def test_bankruptcy_removes_colony(db_session: AsyncSession):
     )
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=0,
-        population_type="orbital", owner_player_id=player.id
+        population_type="money", owner_player_id=player.id
     ))
     await db_session.flush()
 
@@ -617,15 +619,15 @@ async def test_upkeep_includes_colony_income(db_session: AsyncSession):
     )
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=0,
-        population_type="orbital", owner_player_id=player.id
+        population_type="money", owner_player_id=player.id
     ))
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=1,
-        population_type="advanced", owner_player_id=player.id
+        population_type="science", owner_player_id=player.id
     ))
     db_session.add(PlanetPopulation(
         hex_tile_id=hex_tile.id, planet_slot=2,
-        population_type="gauss", owner_player_id=player.id
+        population_type="materials", owner_player_id=player.id
     ))
     await db_session.flush()
 
@@ -773,7 +775,7 @@ async def _setup_two_player_game(client):
 
 
 async def test_api_colonize_action_rejected_without_colony_ship(db_client, db_session):
-    """COLONIZE via API with no colony ship should return 400."""
+    """COLONIZE via API with no colony ship tokens should return 400."""
     tokens, game_id = await _setup_two_player_game(db_client)
 
     # Find the active player
@@ -783,6 +785,14 @@ async def test_api_colonize_action_rejected_without_colony_ship(db_client, db_se
         select(Player).where(Player.game_id == game_id, Player.is_active_turn == True)  # noqa: E712
     )
     active_player = player_result.scalar_one()
+
+    # Zero out the player's colony ship token supply so the next colonize fails
+    res_result = await db_session.execute(
+        select(PlayerResources).where(PlayerResources.player_id == active_player.id)
+    )
+    resources = res_result.scalar_one()
+    resources.colony_ships = 0
+    await db_session.commit()
 
     # Find the active player's token (first player is turn_order=0)
     token = tokens[0] if active_player.turn_order == 0 else tokens[1]
@@ -806,6 +816,5 @@ async def test_api_colonize_action_rejected_without_colony_ship(db_client, db_se
         },
         headers={"Authorization": f"Bearer {token}"},
     )
-    # Should fail because there's no colony ship on the homeworld
-    # (The homeworld system may or may not have planets; either way, no colony ship)
+    # Should fail because colony_ships supply is 0
     assert resp.status_code == 400

@@ -228,13 +228,13 @@ with email notifications. Private use among friends and family.
 - Modify: `app/routers/turns.py`
 - Create: `tests/rules/test_colonization.py`
 
-- [ ] Replace the invalid population slot model with a rules-accurate representation of material/science/money slots and advanced slots unlocked by technology
-- [ ] Model colony ships as consumable colonization capacity, not as buildable/movable ship units
-- [ ] Implement Influence action rules for claiming sectors, removing discs, and paying the proper economic cost
-- [ ] Implement colonization and depopulation flows, including combat-driven population removal and recolonization
-- [ ] Implement technology-enabled placement and scoring behavior for Orbitals and Monoliths
-- [ ] Write tests: sector influence claim, colony ship consumption, base slot colonization, advanced slot gating, orbital/monolith placement, depopulation handling
-- [ ] Run test suite - must pass before task 13
+- [x] Replace the invalid population slot model with a rules-accurate representation of material/science/money slots and advanced slots unlocked by technology
+- [x] Model colony ships as consumable colonization capacity, not as buildable/movable ship units
+- [x] Implement Influence action rules for claiming sectors, removing discs, and paying the proper economic cost
+- [x] Implement colonization and depopulation flows, including combat-driven population removal and recolonization
+- [x] Implement technology-enabled placement and scoring behavior for Orbitals and Monoliths
+- [x] Write tests: sector influence claim, colony ship consumption, base slot colonization, advanced slot gating, orbital/monolith placement, depopulation handling
+- [x] Run test suite - must pass before task 13
 
 ### Task 13: Discovery Tiles, Reputation Tiles, and Hidden Reward Flow
 
