@@ -70,7 +70,7 @@ def _starting_economy_from_species(species) -> dict:
             "materials": species_data.starting_materials,
             "colony_ships": _DEFAULT_COLONY_SHIPS,
         }
-    except (KeyError, Exception):
+    except KeyError:
         return {}
 
 

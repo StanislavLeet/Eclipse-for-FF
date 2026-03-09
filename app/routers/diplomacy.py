@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.diplomacy import DiplomaticRelation
-from app.models.game import Game
+from app.models.game import Game, GameStatus
 from app.models.player import Player
 from app.models.user import User
 from app.services.diplomacy_service import (
@@ -36,11 +36,10 @@ router = APIRouter(prefix="/games", tags=["diplomacy"])
 
 class ProposeRequest(BaseModel):
     target_player_id: int
-    round_number: int = 1
 
 
 class AcceptBreakRequest(BaseModel):
-    round_number: int = 1
+    pass
 
 
 class RelationOut(BaseModel):
@@ -112,6 +111,13 @@ async def propose(
     current_user: User = Depends(get_current_user),
 ):
     """Propose a diplomatic relation to another player."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.active:
+        raise HTTPException(status_code=400, detail="Diplomacy actions require an active game")
+
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -128,7 +134,7 @@ async def propose(
 
     try:
         relation = await propose_diplomacy(
-            game_id, proposer.id, body.target_player_id, body.round_number, db
+            game_id, proposer.id, body.target_player_id, game.current_round, db
         )
         await db.commit()
     except ValueError as e:
@@ -136,11 +142,9 @@ async def propose(
 
     # Best-effort notification — never fail the request on email error
     try:
-        game_result = await db.execute(select(Game).where(Game.id == game_id))
-        game = game_result.scalar_one_or_none()
         target_result = await db.execute(select(Player).where(Player.id == body.target_player_id))
         target = target_result.scalar_one_or_none()
-        if game and target:
+        if target:
             await notify_diplomacy_proposed(db, game, proposer, target)
     except Exception as exc:
         logger.error("Failed to send diplomacy proposal notification: %s", exc)
@@ -157,6 +161,13 @@ async def accept(
     current_user: User = Depends(get_current_user),
 ):
     """Accept a pending diplomatic proposal."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.active:
+        raise HTTPException(status_code=400, detail="Diplomacy actions require an active game")
+
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -165,7 +176,7 @@ async def accept(
         raise HTTPException(status_code=404, detail="Player not found in this game")
 
     try:
-        relation = await accept_diplomacy(game_id, accepter.id, relation_id, body.round_number, db)
+        relation = await accept_diplomacy(game_id, accepter.id, relation_id, game.current_round, db)
         await db.commit()
         return _relation_out(relation)
     except ValueError as e:
@@ -181,6 +192,13 @@ async def break_relation(
     current_user: User = Depends(get_current_user),
 ):
     """Break an active or pending diplomatic relation."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.active:
+        raise HTTPException(status_code=400, detail="Diplomacy actions require an active game")
+
     result = await db.execute(
         select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
     )
@@ -189,21 +207,19 @@ async def break_relation(
         raise HTTPException(status_code=404, detail="Player not found in this game")
 
     try:
-        relation = await break_diplomacy(game_id, player.id, relation_id, body.round_number, db)
+        relation = await break_diplomacy(game_id, player.id, relation_id, game.current_round, db)
         await db.commit()
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     # Best-effort notification — never fail the request on email error
     try:
-        game_result = await db.execute(select(Game).where(Game.id == game_id))
-        game = game_result.scalar_one_or_none()
         other_id = (
             relation.player_b_id if relation.player_a_id == player.id else relation.player_a_id
         )
         other_result = await db.execute(select(Player).where(Player.id == other_id))
         other = other_result.scalar_one_or_none()
-        if game and other:
+        if other:
             await notify_diplomacy_broken(db, game, player, other)
     except Exception as exc:
         logger.error("Failed to send diplomacy broken notification: %s", exc)

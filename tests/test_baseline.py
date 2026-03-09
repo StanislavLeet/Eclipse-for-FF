@@ -131,12 +131,16 @@ async def test_integration_marker_works(client):
 
 
 @pytest.mark.rules
-def test_rules_marker_works():
-    """Verifies the rules marker is registered without warning."""
-    assert True
+def test_rules_marker_works(pytestconfig):
+    """Verifies the rules marker is declared in pyproject.toml markers."""
+    declared_markers = pytestconfig.getini("markers")
+    names = {s.split(":")[0].strip() for s in declared_markers}
+    assert "rules" in names
 
 
 @pytest.mark.frontend
-def test_frontend_marker_works():
-    """Verifies the frontend marker is registered without warning."""
-    assert True
+def test_frontend_marker_works(pytestconfig):
+    """Verifies the frontend marker is declared in pyproject.toml markers."""
+    declared_markers = pytestconfig.getini("markers")
+    names = {s.split(":")[0].strip() for s in declared_markers}
+    assert "frontend" in names

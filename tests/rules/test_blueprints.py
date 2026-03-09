@@ -557,7 +557,7 @@ class TestFactionBlueprintInitialization:
         blueprints = await initialize_blueprints(player, db_session)
         assert len(blueprints) == 4
         for bp in blueprints:
-            assert bp.is_valid is not None
+            assert bp.is_valid is True
 
 
 # ---------------------------------------------------------------------------

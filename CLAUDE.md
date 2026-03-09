@@ -100,7 +100,7 @@ venv/bin/pytest --cov=app -q              # with coverage
 venv/bin/pytest tests/test_games.py -v   # single module
 ```
 
-Coverage target: **80%+**.
+Coverage target: **85%+** for rules-critical backend services.
 
 ---
 

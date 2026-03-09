@@ -3,13 +3,31 @@
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.data.diplomacy_rules import AMBASSADOR_VP
+from app.data.diplomacy_rules import AMBASSADOR_VP, AMBASSADORS_PER_PLAYER
 from app.models.diplomacy import DiplomaticRelation
+from app.models.player import Player
 
 
 def _canonical(a: int, b: int) -> tuple[int, int]:
     """Return (player_a_id, player_b_id) with the smaller id first."""
     return (a, b) if a < b else (b, a)
+
+
+async def _count_non_broken_relations(
+    game_id: int, player_id: int, db: AsyncSession
+) -> int:
+    """Return the number of pending or active relations involving a player."""
+    result = await db.execute(
+        select(DiplomaticRelation).where(
+            DiplomaticRelation.game_id == game_id,
+            or_(
+                DiplomaticRelation.player_a_id == player_id,
+                DiplomaticRelation.player_b_id == player_id,
+            ),
+            DiplomaticRelation.status != "broken",
+        )
+    )
+    return len(list(result.scalars().all()))
 
 
 async def _get_existing(
@@ -49,6 +67,17 @@ async def propose_diplomacy(
         raise ValueError(
             f"A relation already exists (status={existing.status}) between players "
             f"{proposer_id} and {target_id}"
+        )
+
+    proposer_count = await _count_non_broken_relations(game_id, proposer_id, db)
+    if proposer_count >= AMBASSADORS_PER_PLAYER:
+        raise ValueError(
+            f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
+        )
+    target_count = await _count_non_broken_relations(game_id, target_id, db)
+    if target_count >= AMBASSADORS_PER_PLAYER:
+        raise ValueError(
+            f"Player {target_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
 
     lo, hi = _canonical(proposer_id, target_id)
@@ -138,6 +167,13 @@ async def break_diplomacy(
     relation.broken_by_player_id = player_id
     relation.broken_at_round = round_number
     relation.traitor_player_id = player_id
+
+    # Mark the breaking player as traitor on their Player record for scoring
+    player_result = await db.execute(select(Player).where(Player.id == player_id))
+    player_obj = player_result.scalar_one_or_none()
+    if player_obj is not None:
+        player_obj.traitor_token = True
+
     await db.flush()
     return relation
 

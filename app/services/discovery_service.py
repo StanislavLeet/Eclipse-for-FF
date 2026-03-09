@@ -121,31 +121,13 @@ async def apply_discovery_effect(
 
     resolved = True  # most effects are applied immediately
 
-    if template.effect_type == "money":
+    if template.effect_type in ("money", "science", "materials"):
         res_result = await db.execute(
             select(PlayerResources).where(PlayerResources.player_id == player_id)
         )
         resources = res_result.scalar_one_or_none()
         if resources is not None:
-            resources.money += template.effect_value
-            await db.flush()
-
-    elif template.effect_type == "science":
-        res_result = await db.execute(
-            select(PlayerResources).where(PlayerResources.player_id == player_id)
-        )
-        resources = res_result.scalar_one_or_none()
-        if resources is not None:
-            resources.science += template.effect_value
-            await db.flush()
-
-    elif template.effect_type == "materials":
-        res_result = await db.execute(
-            select(PlayerResources).where(PlayerResources.player_id == player_id)
-        )
-        resources = res_result.scalar_one_or_none()
-        if resources is not None:
-            resources.materials += template.effect_value
+            setattr(resources, template.effect_type, getattr(resources, template.effect_type) + template.effect_value)
             await db.flush()
 
     elif template.effect_type == "orbital":

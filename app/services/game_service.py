@@ -12,6 +12,7 @@ from app.models.game_deletion import GameDeletionApproval, GameDeletionRequest, 
 from app.models.game_invite import GameInvite
 from app.models.player import Player, Species
 from app.models.user import User
+from app.models.player_technology import PlayerTechnology
 from app.services.exploration_service import initialize_discovery_deck
 from app.services.discovery_service import initialize_reputation_deck
 from app.services.map_generator import generate_map
@@ -197,6 +198,14 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     for player in players:
         await create_player_resources(player, db)
 
+    # Grant faction starting technologies (round 0 = pre-game)
+    for player in players:
+        faction_data = FACTION_DATA.get(player.faction_id or "")
+        if faction_data:
+            for tech_id in faction_data.starting_technologies:
+                db.add(PlayerTechnology(player_id=player.id, tech_id=tech_id, acquired_round=0))
+    await db.flush()
+
     # Initialize ship blueprints and place starting ships per species
     for player in players:
         await initialize_blueprints(player, db)
@@ -227,6 +236,7 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
     from app.models.diplomacy import DiplomaticRelation
     from app.models.discovery_tile import DiscoveryTile
     from app.models.game_invite import GameInvite
+    from app.models.game_tech_market import GameTechMarket
     from app.models.hex_structure import HexStructure
     from app.models.hex_tile import HexTile
     from app.models.planet_population import PlanetPopulation
@@ -239,6 +249,7 @@ async def _cascade_delete_game_data(db: AsyncSession, game: Game, player_ids: li
     from app.models.system import System
 
     await db.execute(delete(GameAction).where(GameAction.game_id == game.id))
+    await db.execute(delete(GameTechMarket).where(GameTechMarket.game_id == game.id))
 
     if player_ids:
         await db.execute(delete(PlayerResources).where(PlayerResources.player_id.in_(player_ids)))

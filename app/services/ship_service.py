@@ -327,12 +327,19 @@ async def place_starting_ships(player: Player, game_id: int, db: AsyncSession) -
     """Place the species' starting ships on the homeworld hex.
 
     Called from game_service.start_game for every player.
+    Supports both the legacy species path and the rules-accurate faction_id path.
     """
-    from app.data.species import get_species
-    species_data = get_species(player.species)
+    if player.species is not None:
+        from app.data.species import get_species
+        species_data = get_species(player.species)
+        starting_ships = species_data.starting_ships
+    else:
+        # All factions start with 2 interceptors (rules-accurate default)
+        starting_ships = {"interceptor": 2}
+
     homeworld_hex_id = await find_player_homeworld(player.id, game_id, db)
 
-    for ship_type_str, count in species_data.starting_ships.items():
+    for ship_type_str, count in starting_ships.items():
         try:
             st = get_ship_type(ship_type_str)
         except KeyError:

@@ -57,7 +57,7 @@ async def notify_game_started(db: AsyncSession, game: Game, players: list[Player
         if not email:
             continue
 
-        species_name = player.species.value if player.species else "Unknown"
+        species_name = player.faction_id or (player.species.value if player.species else "Unknown")
         body = (
             f"Hello!\n\n"
             f"The game '{game.name}' has started!\n"
