@@ -305,6 +305,8 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     player = player_result.scalar_one_or_none()
     if player is not None:
         economy = _starting_economy_from_faction(player.faction_id or "")
+        if not economy and player.species is not None:
+            economy = _starting_economy_from_species(player.species)
         starting_colony_ships = economy.get("colony_ships", _DEFAULT_COLONY_SHIPS)
         resources.colony_ships = starting_colony_ships
 

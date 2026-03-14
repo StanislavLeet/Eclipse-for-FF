@@ -33,6 +33,7 @@ routers/   →  schemas/  →  services/  →  models/
 |---|---|
 | `app/models/base.py` | `DeclarativeBase` — import Base from here |
 | `app/models/__init__.py` | **Must import every model** so `Base.metadata.create_all` registers all tables |
+| `app/models/enums.py` | Centralised enum definitions (`GameStatus`, `GamePhase`, `MapSize`, `ActionTokenState`, `Species`). Import enums from here, not from `app.models.game` or `app.models.player`. |
 | `app/database.py` | Async engine + `get_db()` dependency |
 | `app/config.py` | `Settings` using `pydantic_settings.SettingsConfigDict` (NOT `class Config`) |
 | `app/dependencies.py` | `get_current_user()` FastAPI dependency |
@@ -98,6 +99,7 @@ db_engine  →  db_session  →  db_client
 venv/bin/pytest                           # full suite
 venv/bin/pytest --cov=app -q              # with coverage
 venv/bin/pytest tests/test_games.py -v   # single module
+venv/bin/pytest tests/rules/ --cov=app/services --cov-report=term-missing -q  # rules coverage
 ```
 
 Coverage target: **85%+** for rules-critical backend services.
@@ -143,3 +145,6 @@ Migration files live in `alembic/versions/`. The `env.py` uses `asyncio.run` to 
 4. **Function-scoped fixtures** — using session-scoped fixtures with `asyncio_mode = "auto"` causes event loop conflicts. Keep all fixtures function-scoped.
 5. **Game deletion is status-dependent** — `DELETE /games/{id}` for a **lobby** game calls `delete_game_directly()` and returns immediately. For an **active** game it calls `request_or_approve_game_deletion()` to start an approval workflow. Never route lobby deletions through the approval workflow; doing so creates a `GameDeletionRequest` record instead of deleting the game.
 6. **Species `"random"` is resolved server-side** — `POST /games/{id}/select-species` accepts the literal string `"random"` and picks a free species on the server. Do not resolve `"random"` to a concrete species on the client; the server is the only place with a consistent view of taken species.
+7. **`GamePhase` values changed** — the old `"strategy"` and `"activation"` phase values no longer exist. The canonical phases are `"action"`, `"combat"`, `"upkeep"`. Any code or test constructing `GamePhase.strategy` / `GamePhase.activation` will fail with an enum lookup error.
+8. **Faction dual-board exclusion** — `terran_directorate` and `eridani_empire` share a physical double-sided board. Selecting one blocks the other via `get_unavailable_factions()`. The `select_faction` service enforces this; `select_species` does not. Do not bypass `select_faction` by assigning `faction_id` directly without calling `get_unavailable_factions`.
+9. **Ancient ship parts bypass the tech-unlock check** — components with `is_ancient_part = True` (obtained from discovery tiles) can be installed on blueprints without owning the associated `requires_tech`. Do not add a tech-lock guard for ancient parts; the bypass is intentional and rules-accurate.

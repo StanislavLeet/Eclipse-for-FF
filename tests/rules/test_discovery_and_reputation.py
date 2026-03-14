@@ -399,7 +399,9 @@ async def test_apply_orbital_places_hex_structure_on_owned_hex(db_session: Async
 
     assert result.get("orbital_placed") is True
     assert tile.is_resolved is True
-    assert tile.vp_awarded == 1
+    # VP is scored via the HexStructure row (calculate_structure_vp), not vp_awarded.
+    # Setting vp_awarded=1 here would double-count the orbital VP at game end.
+    assert tile.vp_awarded == 0
 
     struct_result = await db_session.execute(
         select(HexStructure).where(

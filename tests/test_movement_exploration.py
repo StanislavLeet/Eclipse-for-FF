@@ -631,9 +631,9 @@ class TestApplyDiscoveryEffect:
         await db_session.flush()
 
         result = await apply_discovery_effect(db_session, player.id, disc_tile, game.id)
-        # VP is tracked on the discovery tile, not directly on player.vp_count
+        # VP is scored via the HexStructure row, not vp_awarded (which stays 0 to avoid double-count)
         assert result.get("orbital_placed") is True
-        assert disc_tile.vp_awarded == 1
+        assert disc_tile.vp_awarded == 0
 
     async def test_ancient_cruiser_effect_places_ship(self, db_session: AsyncSession):
         game, player = await self._setup_game_player_resources(db_session)

@@ -323,9 +323,8 @@ async def execute_influence(
             "must have a ship present to place influence"
         )
 
-    # Consume one influence disc to place on the claimed sector.
-    # The action cost disc is already deducted by the turn engine; this is
-    # the additional disc spent to actually claim the sector.
+    # Claiming a sector requires placing one influence disc on it (separate from
+    # the action-cost disc already deducted by the turn engine's cost track).
     await use_influence_disc(player_id, db)
     hex_tile.owner_player_id = player_id
     await db.flush()

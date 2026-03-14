@@ -133,7 +133,7 @@ async def get_ship_combat_stats(ship: Ship, db: AsyncSession) -> CombatShipStats
     For player ships: reads the ShipBlueprint and derives stats from components.
     For ancient/GCDS ships: returns hardcoded predefined stats.
     """
-    if ship.is_ancient:
+    if ship.is_ancient or ship.player_id is None:
         return _get_ancient_combat_stats(ship)
 
     result = await db.execute(
@@ -396,7 +396,7 @@ async def find_contested_hex_ids(game_id: int, db: AsyncSession) -> list[int]:
     for hex_id, hex_ship_list in hex_ships.items():
         factions = set()
         for ship in hex_ship_list:
-            factions.add("ancient" if ship.is_ancient else str(ship.player_id))
+            factions.add("npc" if ship.player_id is None else str(ship.player_id))
         if len(factions) >= 2:
             contested.append(hex_id)
 
@@ -718,9 +718,9 @@ async def _resolve_combat_at_hex(
     player_ships: dict[int, list[Ship]] = {}
     ancient_ships: list[Ship] = []
     for ship in ships:
-        if ship.is_ancient:
+        if ship.player_id is None:  # all NPC ships (ancient, guardian, gcds)
             ancient_ships.append(ship)
-        elif ship.player_id is not None:
+        else:
             player_ships.setdefault(ship.player_id, []).append(ship)
 
     combat_logs: list[CombatLog] = []
@@ -827,9 +827,26 @@ async def _resolve_combat_at_hex(
             log_entries=post_log_entries,
         )
 
-        # Append post-combat events to the last combat log
-        if post_log_entries and combat_logs:
-            combat_logs[-1].log_entries = list(combat_logs[-1].log_entries) + post_log_entries
+        # Append post-combat events to the last combat log, or create a new
+        # log record if no ship-combat happened at this hex (e.g. player moved
+        # into a sector that was already empty of enemies).
+        if post_log_entries:
+            if combat_logs:
+                combat_logs[-1].log_entries = (
+                    list(combat_logs[-1].log_entries) + post_log_entries
+                )
+            else:
+                fallback_log = CombatLog(
+                    game_id=game_id,
+                    hex_tile_id=hex_tile_id,
+                    round_number=round_number,
+                    attacker_id=next(iter(surviving_player_ids), None),
+                    winner_player_id=next(iter(surviving_player_ids), None),
+                    log_entries=post_log_entries,
+                )
+                db.add(fallback_log)
+                await db.flush()
+                combat_logs.append(fallback_log)
 
     return combat_logs
 
@@ -884,23 +901,27 @@ async def _apply_combat_results(
     a_survivors_exist = any(s.current_hp > 0 for s in side_a_stats)
     b_survivors_exist = any(s.current_hp > 0 for s in side_b_stats)
 
-    # Award reputation tiles to surviving side_a players for kills
+    # Award reputation tiles to surviving side_a players for kills.
+    # Tiles are split evenly among alliance members (floor division) to avoid
+    # depleting the deck when multiple players fought on the same side.
     if a_survivors_exist and side_a_player_ids:
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
         if tiles_to_draw > 0:
-            for player_id in side_a_player_ids:
-                await draw_reputation_tiles(db, game_id, player_id, tiles_to_draw)
+            tiles_per_player = max(1, tiles_to_draw // len(side_a_player_ids))
+            for player_id in sorted(side_a_player_ids):
+                await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
 
-    # Award reputation tiles to surviving side_b players for kills
+    # Award reputation tiles to surviving side_b players for kills.
     if b_survivors_exist:
         side_b_player_ids = {s.player_id for s in side_b_stats if s.player_id is not None}
         if side_b_player_ids:
             killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
             tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
             if tiles_to_draw > 0:
-                for player_id in side_b_player_ids:
-                    await draw_reputation_tiles(db, game_id, player_id, tiles_to_draw)
+                tiles_per_player = max(1, tiles_to_draw // len(side_b_player_ids))
+                for player_id in sorted(side_b_player_ids):
+                    await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
 
     # Update HP and destroy ships
     for stats in side_a_stats + side_b_stats:

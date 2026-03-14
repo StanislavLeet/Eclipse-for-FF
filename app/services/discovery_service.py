@@ -140,7 +140,8 @@ async def apply_discovery_effect(
             structure = await place_orbital_from_discovery(db, player_id, hex_tile_id)
             if structure is not None:
                 effect_summary["orbital_placed"] = True
-                discovery_tile.vp_awarded = 1  # orbital scores 1 VP at game end
+                # VP is scored via the HexStructure row in calculate_structure_vp;
+                # do not also set vp_awarded or the orbital would be double-counted.
             else:
                 effect_summary["orbital_placed"] = False
                 effect_summary["note"] = (

@@ -238,7 +238,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_science=3,
         starting_materials=4,
         colony_ships=3,
-        starting_technologies=["nuclear_drive", "nuclear_source", "advanced_robotics"],
+        starting_technologies=["nuclear_drive", "nuclear_source", "artifact_key"],
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -338,7 +338,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_science=3,
         starting_materials=3,
         colony_ships=3,
-        starting_technologies=["nuclear_drive", "nuclear_source", "starbases"],
+        starting_technologies=["nuclear_drive", "nuclear_source", "conifold_field"],
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,

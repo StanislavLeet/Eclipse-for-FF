@@ -137,6 +137,7 @@ async def propose(
             game_id, proposer.id, body.target_player_id, game.current_round, db
         )
         await db.commit()
+        await db.refresh(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -209,6 +210,7 @@ async def break_relation(
     try:
         relation = await break_diplomacy(game_id, player.id, relation_id, game.current_round, db)
         await db.commit()
+        await db.refresh(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
