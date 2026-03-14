@@ -197,13 +197,18 @@ async def get_ship_combat_stats(ship: Ship, db: AsyncSession) -> CombatShipStats
 # Hit resolution
 # ---------------------------------------------------------------------------
 
-def roll_attack(attacker_computer: int, defender_shield: int) -> tuple[int, bool]:
+def roll_attack(
+    attacker_computer: int,
+    defender_shield: int,
+    rng: random.Random | None = None,
+) -> tuple[int, bool]:
     """Roll 1d6 and determine if the attack hits.
 
     Hit if: 1d6 + attacker_computer - defender_shield >= 6.
     Returns (roll, hit).
     """
-    roll = random.randint(1, 6)
+    r = rng or random
+    roll = r.randint(1, 6)
     effective = roll + attacker_computer - defender_shield
     return roll, effective >= 6
 
@@ -227,10 +232,14 @@ def _ships_by_faction(stats_list: list[CombatShipStats]) -> dict[str, list[Comba
     return factions
 
 
-def _pick_random_target(enemies: list[CombatShipStats]) -> CombatShipStats | None:
+def _pick_random_target(
+    enemies: list[CombatShipStats],
+    rng: random.Random | None = None,
+) -> CombatShipStats | None:
     """Return a random surviving enemy, or None if all are destroyed."""
     alive = [e for e in enemies if e.current_hp > 0]
-    return random.choice(alive) if alive else None
+    r = rng or random
+    return r.choice(alive) if alive else None
 
 
 def resolve_combat_round(
@@ -269,10 +278,10 @@ def resolve_combat_round(
             for weapon in shooter.weapons:
                 if weapon.fires_first != weapon_filter:
                     continue
-                target = _pick_random_target(enemies)
+                target = _pick_random_target(enemies, _rand)
                 if target is None:
                     break  # no valid targets
-                roll, hit = roll_attack(shooter.computer_accuracy, target.shield_value)
+                roll, hit = roll_attack(shooter.computer_accuracy, target.shield_value, _rand)
                 damage_dealt = weapon.damage if hit else 0
                 if hit:
                     damage_map[target.ship_id] = damage_map.get(target.ship_id, 0) + damage_dealt
@@ -355,24 +364,6 @@ def count_reputation_tiles_for_kills(destroyed_ships: list[CombatShipStats]) -> 
             count += 1
     return count
 
-
-def calculate_vp_for_kills(
-    destroyed_ships: list[CombatShipStats],
-    winner_player_id: int | None,
-) -> int:
-    """Legacy helper kept for backward compatibility.
-
-    New code should use reputation tile draws instead of direct VP.
-    Returns the equivalent flat VP for reference/testing.
-    1 VP per player ship destroyed; 2 VP per ancient/GCDS ship destroyed.
-    """
-    vp = 0
-    for ship in destroyed_ships:
-        if ship.is_ancient:
-            vp += 2
-        else:
-            vp += 1
-    return vp
 
 
 # ---------------------------------------------------------------------------
@@ -467,11 +458,14 @@ async def attack_population_in_hex(
                     )
                 )
                 resources = res_result.scalar_one_or_none()
-                if resources is not None:
-                    cubes = dict(resources.population_cubes)
-                    cube_type = target_cube.population_type
-                    cubes[cube_type] = cubes.get(cube_type, 0) + 1
-                    resources.population_cubes = cubes
+                if resources is None:
+                    # Cannot safely remove a cube with no matching supply record.
+                    cube_idx += 1
+                    continue
+                cubes = dict(resources.population_cubes)
+                cube_type = target_cube.population_type
+                cubes[cube_type] = cubes.get(cube_type, 0) + 1
+                resources.population_cubes = cubes
 
                 log_entries.append({
                     "event": "population_cube_removed",
@@ -908,9 +902,10 @@ async def _apply_combat_results(
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
         if tiles_to_draw > 0:
-            tiles_per_player = max(1, tiles_to_draw // len(side_a_player_ids))
-            for player_id in sorted(side_a_player_ids):
-                await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
+            tiles_per_player = tiles_to_draw // len(side_a_player_ids)
+            if tiles_per_player > 0:
+                for player_id in sorted(side_a_player_ids):
+                    await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
 
     # Award reputation tiles to surviving side_b players for kills.
     if b_survivors_exist:
@@ -919,9 +914,10 @@ async def _apply_combat_results(
             killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
             tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
             if tiles_to_draw > 0:
-                tiles_per_player = max(1, tiles_to_draw // len(side_b_player_ids))
-                for player_id in sorted(side_b_player_ids):
-                    await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
+                tiles_per_player = tiles_to_draw // len(side_b_player_ids)
+                if tiles_per_player > 0:
+                    for player_id in sorted(side_b_player_ids):
+                        await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
 
     # Update HP and destroy ships
     for stats in side_a_stats + side_b_stats:

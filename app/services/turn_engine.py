@@ -25,7 +25,7 @@ The reaction side (for certain diplomatic/technology effects) is tracked as
 import logging
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import ActionTokenState, GamePhase, GameStatus
@@ -60,17 +60,6 @@ def get_action_cost(player: Player, action_type: ActionType) -> int:
         return 0
     counts: dict = player.action_counts or {}
     return counts.get(action_type.value, 0) + 1
-
-
-def get_extra_activations(player: Player, action_type: ActionType) -> int:
-    """Hook for faction and technology effects that grant extra activations.
-
-    Returns the number of *additional* times the player may take action_type
-    this round beyond the standard availability.  Currently always returns 0;
-    future tasks (Task 9 – Technology, Task 10 – Ships) will hook faction and
-    technology bonuses in here.
-    """
-    return 0  # noqa: SIM910 – placeholder for future bonus hooks
 
 
 def _update_action_counts(player: Player, action_type: ActionType) -> None:
@@ -137,11 +126,10 @@ async def get_game_actions(db: AsyncSession, game_id: int) -> list[GameAction]:
 async def _get_sequence_in_round(db: AsyncSession, game_id: int, round_number: int) -> int:
     """Return the next sequence number for an action in the given round."""
     result = await db.execute(
-        select(GameAction)
+        select(func.count()).select_from(GameAction)
         .where(GameAction.game_id == game_id, GameAction.round_number == round_number)
     )
-    existing = list(result.scalars().all())
-    return len(existing)
+    return result.scalar() or 0
 
 
 async def get_turn_state(db: AsyncSession, game_id: int) -> dict:

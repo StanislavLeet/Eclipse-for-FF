@@ -663,9 +663,9 @@ class TestBuildShipService:
         game, player = await self._setup(db_session)
 
         ship = await build_ship(player.id, game.id, "interceptor", db_session)
-        if ship.hex_tile_id is not None:
-            ships_on_tile = await get_ships_for_tile(ship.hex_tile_id, db_session)
-            assert any(s.id == ship.id for s in ships_on_tile)
+        assert ship.hex_tile_id is not None, "build_ship must place ship on homeworld tile"
+        ships_on_tile = await get_ships_for_tile(ship.hex_tile_id, db_session)
+        assert any(s.id == ship.id for s in ships_on_tile)
 
     async def test_blueprint_not_found_for_upgrade_raises(self, db_session: AsyncSession):
         from app.services.ship_service import apply_upgrade

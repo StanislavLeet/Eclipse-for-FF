@@ -26,7 +26,6 @@ from app.models.user import User
 from app.services.turn_engine import (
     advance_phase,
     get_action_cost,
-    get_extra_activations,
     get_game_actions,
     get_turn_state,
     initialize_turn_state,
@@ -86,7 +85,7 @@ async def _create_game_and_players(
             money=20,
             science=10,
             materials=15,
-            population_cubes={"metal": 3, "science": 3, "money": 3},
+            population_cubes={"materials": 3, "science": 3, "money": 3},
             tradespheres=0,
             influence_discs_total=11,
             influence_discs_used=0,
@@ -163,18 +162,6 @@ class TestGetActionCost:
         # Research: 1 prior use -> next costs 2
         player.action_counts["research"] = 1
         assert get_action_cost(player, ActionType.research) == 2
-
-
-# ---------------------------------------------------------------------------
-# get_extra_activations – unit test (hook returns 0 for now)
-# ---------------------------------------------------------------------------
-
-
-class TestGetExtraActivations:
-    def test_returns_zero_for_all_action_types(self):
-        player = Player(action_counts={})
-        for action_type in list(ActionType):
-            assert get_extra_activations(player, action_type) == 0
 
 
 # ---------------------------------------------------------------------------

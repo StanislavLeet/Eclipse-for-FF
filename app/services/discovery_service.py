@@ -28,7 +28,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.discovery_tiles import DISCOVERY_TILE_TEMPLATES, get_discovery_tile
@@ -232,12 +232,12 @@ async def get_player_discovery_tiles(
 async def count_remaining_discovery_tiles(db: AsyncSession, game_id: int) -> int:
     """Return the number of undrawn discovery tiles remaining in the deck."""
     result = await db.execute(
-        select(DiscoveryTile).where(
+        select(func.count()).select_from(DiscoveryTile).where(
             DiscoveryTile.game_id == game_id,
             DiscoveryTile.is_drawn == False,  # noqa: E712
         )
     )
-    return len(result.scalars().all())
+    return result.scalar() or 0
 
 
 # ---------------------------------------------------------------------------
@@ -364,12 +364,12 @@ async def get_player_reputation_summary(
 async def count_remaining_reputation_tiles(db: AsyncSession, game_id: int) -> int:
     """Return the number of undrawn reputation tiles remaining."""
     result = await db.execute(
-        select(GameReputationTile).where(
+        select(func.count()).select_from(GameReputationTile).where(
             GameReputationTile.game_id == game_id,
             GameReputationTile.is_drawn == False,  # noqa: E712
         )
     )
-    return len(result.scalars().all())
+    return result.scalar() or 0
 
 
 async def get_reputation_vp_total(

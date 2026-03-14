@@ -34,10 +34,20 @@ routers/   →  schemas/  →  services/  →  models/
 | `app/models/base.py` | `DeclarativeBase` — import Base from here |
 | `app/models/__init__.py` | **Must import every model** so `Base.metadata.create_all` registers all tables |
 | `app/models/enums.py` | Centralised enum definitions (`GameStatus`, `GamePhase`, `MapSize`, `ActionTokenState`, `Species`). Import enums from here, not from `app.models.game` or `app.models.player`. |
+| `app/models/hex_structure.py` | `HexStructure` — Orbitals and Monoliths; `STRUCTURE_VP` dict used by `victory_service` |
+| `app/models/game_tech_market.py` | `GameTechMarket` — per-game technology market state (must be initialized at game start) |
+| `app/models/diplomacy.py` | `DiplomaticRelation` — ambassador exchange between players |
+| `app/models/reputation_tile.py` | `GameReputationTile` — reputation tiles drawn during combat |
+| `app/models/player_economy.py` | Computed economy dataclass (not a DB table) |
 | `app/database.py` | Async engine + `get_db()` dependency |
 | `app/config.py` | `Settings` using `pydantic_settings.SettingsConfigDict` (NOT `class Config`) |
 | `app/dependencies.py` | `get_current_user()` FastAPI dependency |
 | `app/main.py` | App creation, CORS, router registration, static file mount |
+| `app/data/factions.py` | Rules-accurate faction roster; `FACTION_DATA` dict + `get_unavailable_factions()` |
+| `app/data/discovery_tiles.py` | Discovery tile template catalog (`DISCOVERY_TILE_TEMPLATES`) |
+| `app/data/reputation_tiles.py` | Reputation tile catalog (`REPUTATION_TILES`) |
+| `app/data/npc_blueprints.py` | Ancient / Guardian / GCDS hardcoded combat stats |
+| `app/data/setup_rules.py` | Player-count-dependent map layout rules |
 
 ---
 
@@ -148,3 +158,7 @@ Migration files live in `alembic/versions/`. The `env.py` uses `asyncio.run` to 
 7. **`GamePhase` values changed** — the old `"strategy"` and `"activation"` phase values no longer exist. The canonical phases are `"action"`, `"combat"`, `"upkeep"`. Any code or test constructing `GamePhase.strategy` / `GamePhase.activation` will fail with an enum lookup error.
 8. **Faction dual-board exclusion** — `terran_directorate` and `eridani_empire` share a physical double-sided board. Selecting one blocks the other via `get_unavailable_factions()`. The `select_faction` service enforces this; `select_species` does not. Do not bypass `select_faction` by assigning `faction_id` directly without calling `get_unavailable_factions`.
 9. **Ancient ship parts bypass the tech-unlock check** — components with `is_ancient_part = True` (obtained from discovery tiles) can be installed on blueprints without owning the associated `requires_tech`. Do not add a tech-lock guard for ancient parts; the bypass is intentional and rules-accurate.
+10. **`action_counts` must be reset each round** — `Player.action_counts` accumulates per-action-type usage within a round to drive cost escalation. It is reset to `{}` by `_reset_action_counts()` in `turn_engine.py` at the start of each round. Tests that call `submit_action` multiple times in the same round without going through `advance_phase` must not expect round-1 costs after the first action of each type.
+11. **`score_breakdown` is canonical; `vp_breakdown` is a legacy alias** — both fields exist on `Player` and are written simultaneously by `calculate_final_vp`. All new scoring code must write to `Player.score_breakdown`. Reading `vp_breakdown` in new services is acceptable (they are always identical) but `score_breakdown` is the primary key.
+12. **`council` module is gone** — `app/routers/council.py`, `app/services/council_service.py`, and `app/models/council.py` have been replaced by the diplomacy system. Any import of these old paths will raise `ImportError`. Use `app/routers/diplomacy.py` and `app/services/diplomacy_service.py` instead.
+13. **Game-start initialization** — some models require rows to be inserted when a game starts (not just by Alembic). `GameTechMarket` and the discovery/reputation decks are initialized by `initialize_tech_market` / `initialize_discovery_deck` / `initialize_reputation_deck` called from `game_service.start_game`. New models that require per-game rows must follow the same pattern.

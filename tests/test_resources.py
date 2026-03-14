@@ -20,7 +20,7 @@ from app.services.resource_service import (
     perform_upkeep_for_player,
     use_influence_disc,
     validate_and_deduct_build_cost,
-    validate_and_deduct_research_cost,
+    spend_resources,
 )
 
 
@@ -525,7 +525,7 @@ class TestResearchCost:
         db_session.add(resources)
         await db_session.flush()
 
-        await validate_and_deduct_research_cost(player.id, 4, db_session)
+        await spend_resources(player.id, db_session, science=4)
 
         updated = await get_player_resources(player.id, db_session)
         assert updated.science == 2
@@ -561,7 +561,7 @@ class TestResearchCost:
         await db_session.flush()
 
         with pytest.raises(ValueError, match="Insufficient resources"):
-            await validate_and_deduct_research_cost(player.id, 5, db_session)
+            await spend_resources(player.id, db_session, science=5)
 
     async def test_research_with_science_cost_in_payload(self, db_client: AsyncClient):
         """If payload includes science_cost, science is deducted."""

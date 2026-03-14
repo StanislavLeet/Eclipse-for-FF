@@ -8,7 +8,6 @@ Covers:
 - Simultaneous damage application within each phase
 - Ships with hp <= 0 stop shooting
 - run_full_combat: winner determination, max rounds, VP awarded
-- calculate_vp_for_kills: 1 VP for player ships, 2 VP for ancients
 - GCDS stats (special ancient ship)
 - find_contested_hex_ids: identifies hexes with 2+ factions
 - resolve_combat_for_game: creates CombatLog, removes destroyed ships, awards VP
@@ -32,7 +31,6 @@ from app.models.user import User
 from app.services.combat_service import (
     CombatShipStats,
     WeaponShot,
-    calculate_vp_for_kills,
     find_contested_hex_ids,
     get_combat_logs,
     resolve_combat_for_game,
@@ -289,7 +287,7 @@ def test_simultaneous_damage_both_ships_die_same_phase():
     import app.services.combat_service as cs
     original = cs.roll_attack
 
-    def always_hit(attacker_computer, defender_shield):
+    def always_hit(attacker_computer, defender_shield, rng=None):
         return 6, True
 
     cs.roll_attack = always_hit
@@ -329,7 +327,7 @@ def test_run_full_combat_side_a_wins():
     import app.services.combat_service as cs
     original = cs.roll_attack
 
-    def always_hit(attacker_computer, defender_shield):
+    def always_hit(attacker_computer, defender_shield, rng=None):
         return 6, True
 
     cs.roll_attack = always_hit
@@ -349,7 +347,7 @@ def test_run_full_combat_side_b_wins():
     import app.services.combat_service as cs
     original = cs.roll_attack
 
-    def always_hit(attacker_computer, defender_shield):
+    def always_hit(attacker_computer, defender_shield, rng=None):
         return 6, True
 
     cs.roll_attack = always_hit
@@ -369,7 +367,7 @@ def test_run_full_combat_never_exceeds_max_rounds():
     import app.services.combat_service as cs
     original = cs.roll_attack
 
-    def always_miss(attacker_computer, defender_shield):
+    def always_miss(attacker_computer, defender_shield, rng=None):
         return 1, False
 
     cs.roll_attack = always_miss
@@ -389,7 +387,7 @@ def test_run_full_combat_ends_immediately_when_one_side_empty():
     import app.services.combat_service as cs
     original = cs.roll_attack
 
-    def always_miss(attacker_computer, defender_shield):
+    def always_miss(attacker_computer, defender_shield, rng=None):
         return 1, False
 
     cs.roll_attack = always_miss
@@ -403,39 +401,6 @@ def test_run_full_combat_ends_immediately_when_one_side_empty():
 
     end_event = next(e for e in log if e.get("event") == "combat_end")
     assert end_event["winner"] == "side_a"
-
-
-# ---------------------------------------------------------------------------
-# calculate_vp_for_kills
-# ---------------------------------------------------------------------------
-
-def test_vp_one_per_player_ship():
-    ship = _make_ship_stats(1, player_id=2, is_ancient=False)
-    ship.current_hp = 0
-    vp = calculate_vp_for_kills([ship], winner_player_id=1)
-    assert vp == 1
-
-
-def test_vp_two_per_ancient_ship():
-    ship = _make_ship_stats(1, player_id=None, is_ancient=True)
-    ship.current_hp = 0
-    vp = calculate_vp_for_kills([ship], winner_player_id=1)
-    assert vp == 2
-
-
-def test_vp_mixed_kills():
-    player_ship = _make_ship_stats(1, player_id=2, is_ancient=False)
-    ancient_ship = _make_ship_stats(2, player_id=None, is_ancient=True)
-    gcds = _make_ship_stats(3, player_id=None, is_ancient=True)
-    vp = calculate_vp_for_kills(
-        [player_ship, ancient_ship, gcds], winner_player_id=1
-    )
-    assert vp == 5  # 1 + 2 + 2
-
-
-def test_vp_no_kills():
-    vp = calculate_vp_for_kills([], winner_player_id=1)
-    assert vp == 0
 
 
 # ---------------------------------------------------------------------------
@@ -524,7 +489,7 @@ async def test_find_contested_hex_empty_game(db_session: AsyncSession):
 async def test_resolve_combat_creates_log(db_session: AsyncSession):
     import app.services.combat_service as cs
     original = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
 
     try:
         game, player_a, player_b = await _create_game_and_players(
@@ -554,7 +519,7 @@ async def test_resolve_combat_creates_log(db_session: AsyncSession):
 async def test_resolve_combat_removes_destroyed_ship(db_session: AsyncSession):
     import app.services.combat_service as cs
     original = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
 
     try:
         game, player_a, player_b = await _create_game_and_players(
@@ -589,7 +554,7 @@ async def test_resolve_combat_awards_vp_for_ancient_kill(db_session: AsyncSessio
     from app.services.discovery_service import initialize_reputation_deck
     import app.services.combat_service as cs
     original = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
 
     try:
         game, player_a, player_b = await _create_game_and_players(

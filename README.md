@@ -58,6 +58,8 @@ Key variables in `.env`:
 | `SMTP_PORT` | `587` | |
 | `SMTP_USER` | `noreply@example.com` | |
 | `SMTP_PASSWORD` | `...` | |
+| `BASE_URL` | `https://your-domain.example.com` | Base URL used in email notification links |
+| `SMTP_FROM` | `noreply@eclipse-game.local` | Sender address for notification emails |
 
 ### 4. Create database and run migrations
 
@@ -90,7 +92,8 @@ To start a game:
 2. One player creates a game via `POST /games`.
 3. Invite other players via `POST /games/{id}/invite` and share the token link.
 4. Each invited player joins via `POST /games/{id}/join` with their token.
-5. Players select factions via `POST /games/{id}/select-species`.
+5. Players select factions via `POST /games/{id}/select-faction` — body: `{"faction_id": "<id>"}`.
+   (Pass `"random"` to `POST /games/{id}/select-species` to have the server pick a free species at random using the legacy species-selection flow.)
 6. The host starts the game via `POST /games/{id}/start`.
 
 For detailed manual playthrough steps see [`docs/test-playbooks/full-game-checklist.md`](docs/test-playbooks/full-game-checklist.md).
@@ -115,6 +118,7 @@ For detailed manual playthrough steps see [`docs/test-playbooks/full-game-checkl
 | `make install` | Install runtime dependencies only |
 | `make dev-install` | Install runtime + dev dependencies |
 | `make dev-db` | Create the `eclipse_game` PostgreSQL database |
+| `make test-rules-cov` | Run rules tests with service coverage report |
 
 ### Run tests directly
 
@@ -202,12 +206,12 @@ venv/bin/alembic revision --autogenerate -m "describe change"
 | Router | Base path | Purpose |
 |---|---|---|
 | auth | `/auth` | Register, login, JWT, logout |
-| games | `/games` | Create/join games, lobby, invites, deletion |
-| turns | `/turns` | Submit actions, advance phases |
-| research | `/research` | Research technologies |
-| ships | `/ships` | Build ships, upgrade blueprints |
-| combat | `/combat` | Resolve combat, view logs |
-| diplomacy | `/diplomacy` | Ambassador exchange, relation state, traitor token |
+| games | `/games` | Create/join games, lobby, invites, deletion, faction selection |
+| turns | `/games/{id}/...` | Submit actions, advance phases, player resources |
+| research | `/games/{id}/...` | Tech market, research technologies |
+| ships | `/games/{id}/...` | Build ships, upgrade blueprints |
+| combat | `/games/{id}/...` | Resolve combat, view logs, retreat |
+| diplomacy | `/games/{id}/...` | Ambassador exchange, relation state, traitor token |
 
 Interactive API docs: `GET /docs` (Swagger UI) or `GET /redoc`.
 

@@ -149,27 +149,6 @@ async def calculate_traitor_penalty(db: AsyncSession, player_id: int) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Backward-compat alias (kept for existing tests that call calculate_colony_vp)
-# ---------------------------------------------------------------------------
-
-
-async def calculate_colony_vp(db: AsyncSession, player_id: int, game_id: int) -> int:
-    """Count hex tiles owned by the player (legacy: 1 VP per sector).
-
-    Kept for backward compatibility.  New code should use calculate_sector_vp
-    which uses the printed VP value from the tile template.
-    """
-    result = await db.execute(
-        select(HexTile).where(
-            HexTile.game_id == game_id,
-            HexTile.owner_player_id == player_id,
-        )
-    )
-    tiles = list(result.scalars().all())
-    return len(tiles)
-
-
-# ---------------------------------------------------------------------------
 # Final tally
 # ---------------------------------------------------------------------------
 

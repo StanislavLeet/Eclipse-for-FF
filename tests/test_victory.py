@@ -19,7 +19,7 @@ from app.models.player_resources import PlayerResources
 from app.models.player_technology import PlayerTechnology
 from app.models.user import User
 from app.services.victory_service import (
-    calculate_colony_vp,
+    calculate_sector_vp,
     calculate_final_vp,
     calculate_tech_vp,
     determine_winner,
@@ -109,26 +109,30 @@ async def _create_hex(
 
 
 # ---------------------------------------------------------------------------
-# Colony VP tests
+# Sector VP tests (using printed VP from tile templates)
 # ---------------------------------------------------------------------------
 
+# "I15" has printed_vp=1; use it as a known-value tile in tests.
+_VP1_TILE = "I15"
 
-class TestColonyVP:
+
+class TestSectorVP:
     async def test_no_controlled_hexes(self, db_session: AsyncSession):
         user = await _create_user(db_session, "colony1@example.com")
         game = await _create_game(db_session)
         player = await _create_player(db_session, game, user)
 
-        vp = await calculate_colony_vp(db_session, player.id, game.id)
+        vp = await calculate_sector_vp(db_session, player.id, game.id)
         assert vp == 0
 
     async def test_single_controlled_hex(self, db_session: AsyncSession):
         user = await _create_user(db_session, "colony2@example.com")
         game = await _create_game(db_session)
         player = await _create_player(db_session, game, user)
-        await _create_hex(db_session, game, owner_player_id=player.id, q=1, r=0)
+        await _create_hex(db_session, game, owner_player_id=player.id, q=1, r=0,
+                          tile_template_id=_VP1_TILE)
 
-        vp = await calculate_colony_vp(db_session, player.id, game.id)
+        vp = await calculate_sector_vp(db_session, player.id, game.id)
         assert vp == 1
 
     async def test_multiple_controlled_hexes(self, db_session: AsyncSession):
@@ -136,9 +140,10 @@ class TestColonyVP:
         game = await _create_game(db_session)
         player = await _create_player(db_session, game, user)
         for i in range(4):
-            await _create_hex(db_session, game, owner_player_id=player.id, q=i, r=i)
+            await _create_hex(db_session, game, owner_player_id=player.id, q=i, r=i,
+                              tile_template_id=_VP1_TILE)
 
-        vp = await calculate_colony_vp(db_session, player.id, game.id)
+        vp = await calculate_sector_vp(db_session, player.id, game.id)
         assert vp == 4
 
     async def test_other_player_hexes_not_counted(self, db_session: AsyncSession):
@@ -148,12 +153,15 @@ class TestColonyVP:
         p1 = await _create_player(db_session, game, user1, turn_order=1)
         p2 = await _create_player(db_session, game, user2, turn_order=2)
         # p1 owns 2 hexes, p2 owns 1
-        await _create_hex(db_session, game, owner_player_id=p1.id, q=0, r=0)
-        await _create_hex(db_session, game, owner_player_id=p1.id, q=1, r=0)
-        await _create_hex(db_session, game, owner_player_id=p2.id, q=2, r=0)
+        await _create_hex(db_session, game, owner_player_id=p1.id, q=0, r=0,
+                          tile_template_id=_VP1_TILE)
+        await _create_hex(db_session, game, owner_player_id=p1.id, q=1, r=0,
+                          tile_template_id=_VP1_TILE)
+        await _create_hex(db_session, game, owner_player_id=p2.id, q=2, r=0,
+                          tile_template_id=_VP1_TILE)
 
-        assert await calculate_colony_vp(db_session, p1.id, game.id) == 2
-        assert await calculate_colony_vp(db_session, p2.id, game.id) == 1
+        assert await calculate_sector_vp(db_session, p1.id, game.id) == 2
+        assert await calculate_sector_vp(db_session, p2.id, game.id) == 1
 
 
 # ---------------------------------------------------------------------------

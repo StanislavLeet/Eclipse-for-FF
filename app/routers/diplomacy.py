@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.diplomacy import DiplomaticRelation
 from app.models.game import Game, GameStatus
 from app.models.player import Player
 from app.models.user import User
@@ -38,10 +37,6 @@ class ProposeRequest(BaseModel):
     target_player_id: int
 
 
-class AcceptBreakRequest(BaseModel):
-    pass
-
-
 class RelationOut(BaseModel):
     id: int
     game_id: int
@@ -63,10 +58,6 @@ class RelationOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _relation_out(r: DiplomaticRelation) -> RelationOut:
-    return RelationOut.model_validate(r)
-
-
 @router.get("/{game_id}/diplomacy", response_model=list[RelationOut])
 async def list_diplomacy(
     game_id: int,
@@ -75,7 +66,7 @@ async def list_diplomacy(
 ):
     """List all diplomatic relations for a game."""
     relations = await get_relations_for_game(game_id, db)
-    return [_relation_out(r) for r in relations]
+    return [RelationOut.model_validate(r) for r in relations]
 
 
 @router.get("/{game_id}/diplomacy/player/{player_id}", response_model=list[RelationOut])
@@ -87,7 +78,7 @@ async def list_player_diplomacy(
 ):
     """List non-broken relations for a specific player."""
     relations = await get_player_relations(game_id, player_id, db)
-    return [_relation_out(r) for r in relations]
+    return [RelationOut.model_validate(r) for r in relations]
 
 
 @router.get("/{game_id}/diplomacy/player/{player_id}/vp")
@@ -150,14 +141,13 @@ async def propose(
     except Exception as exc:
         logger.error("Failed to send diplomacy proposal notification: %s", exc)
 
-    return _relation_out(relation)
+    return RelationOut.model_validate(relation)
 
 
 @router.post("/{game_id}/diplomacy/{relation_id}/accept", response_model=RelationOut)
 async def accept(
     game_id: int,
     relation_id: int,
-    body: AcceptBreakRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -179,7 +169,7 @@ async def accept(
     try:
         relation = await accept_diplomacy(game_id, accepter.id, relation_id, game.current_round, db)
         await db.commit()
-        return _relation_out(relation)
+        return RelationOut.model_validate(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -188,7 +178,6 @@ async def accept(
 async def break_relation(
     game_id: int,
     relation_id: int,
-    body: AcceptBreakRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -226,4 +215,4 @@ async def break_relation(
     except Exception as exc:
         logger.error("Failed to send diplomacy broken notification: %s", exc)
 
-    return _relation_out(relation)
+    return RelationOut.model_validate(relation)

@@ -176,7 +176,7 @@ async def test_retreat_into_enemy_hex_rejected(db_session: AsyncSession):
 async def test_population_attack_hit_removes_cube(db_session: AsyncSession):
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -203,7 +203,7 @@ async def test_population_attack_hit_removes_cube(db_session: AsyncSession):
 async def test_population_attack_miss_keeps_cube(db_session: AsyncSession):
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (1, False)
+    cs.roll_attack = lambda c, s, rng=None: (1, False)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -226,7 +226,7 @@ async def test_population_attack_miss_keeps_cube(db_session: AsyncSession):
 async def test_population_attack_cube_returned_to_supply(db_session: AsyncSession):
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -383,7 +383,7 @@ async def test_ancients_fought_before_players(db_session: AsyncSession):
     """Players fight ancients together first; ancient destroyed before player combat."""
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -413,7 +413,7 @@ async def test_three_player_sequential_battles(db_session: AsyncSession):
     """Three players fight 1v1 sequentially; only the strongest survives."""
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -449,7 +449,7 @@ async def test_three_player_sequential_battles(db_session: AsyncSession):
 async def test_run_single_battle_sets_winner_player_id(db_session: AsyncSession):
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -470,7 +470,7 @@ async def test_run_single_battle_sets_winner_player_id(db_session: AsyncSession)
 async def test_combat_log_winner_set_after_resolve(db_session: AsyncSession):
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -499,7 +499,7 @@ async def test_resolve_combat_repairs_surviving_dreadnought(db_session: AsyncSes
     """resolve_combat_for_game repairs surviving dreadnought to max HP (2)."""
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")
@@ -528,7 +528,7 @@ async def test_full_combat_population_attack_and_sector_claim(db_session: AsyncS
     """End-to-end: winner attacks population cubes and claims the sector."""
     import app.services.combat_service as cs
     orig = cs.roll_attack
-    cs.roll_attack = lambda c, s: (6, True)
+    cs.roll_attack = lambda c, s, rng=None: (6, True)
     try:
         user1 = await _make_user(db_session, "alice")
         user2 = await _make_user(db_session, "bob")

@@ -68,7 +68,7 @@ Set at minimum:
 ```
 DATABASE_URL=postgresql+asyncpg://eclipse_user:choose_a_strong_password@localhost/eclipse_game
 SECRET_KEY=<random 32+ character string>
-FRONTEND_URL=https://your-domain.example.com
+BASE_URL=https://your-domain.example.com
 ```
 
 Optional email (for invite/turn notifications):

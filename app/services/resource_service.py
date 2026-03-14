@@ -186,13 +186,6 @@ async def validate_and_deduct_build_cost(
     await spend_resources(player_id, db, materials=cost)
 
 
-async def validate_and_deduct_research_cost(
-    player_id: int, science_cost: int, db: AsyncSession
-) -> None:
-    """Validate the player has enough science and deduct the research cost."""
-    await spend_resources(player_id, db, science=science_cost)
-
-
 # ---------------------------------------------------------------------------
 # Economy breakdown
 # ---------------------------------------------------------------------------
