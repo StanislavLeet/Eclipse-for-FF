@@ -8,8 +8,7 @@ from app.data.factions import get_unavailable_factions, list_factions
 from app.data.species import list_species
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.game import GameStatus
-from app.models.player import Species
+from app.models.enums import GameStatus, Species
 from app.models.user import User
 from app.schemas.game import (
     BlueprintDefaultInfo,
@@ -55,6 +54,27 @@ from app.services.map_generator import get_map_tiles, get_system_for_tile
 from app.services.ship_service import get_ships_for_tile
 
 router = APIRouter(prefix="/games", tags=["games"])
+
+
+def _faction_to_info(f) -> FactionInfo:
+    return FactionInfo(
+        faction_id=f.faction_id,
+        name=f.name,
+        faction_type=f.faction_type,
+        starting_sector_id=f.starting_sector_id,
+        starting_money=f.starting_money,
+        starting_science=f.starting_science,
+        starting_materials=f.starting_materials,
+        colony_ships=f.colony_ships,
+        starting_technologies=f.starting_technologies,
+        blueprint_defaults=[
+            BlueprintDefaultInfo(ship_type=b.ship_type, components=b.components)
+            for b in f.blueprint_defaults
+        ],
+        faction_ability=f.faction_ability,
+        faction_vp_bonus=f.faction_vp_bonus,
+        board_pair=f.board_pair,
+    )
 
 
 
@@ -140,27 +160,7 @@ async def get_species():
 @router.get("/factions", response_model=list[FactionInfo])
 async def get_factions():
     """Return the complete rules-accurate faction catalog."""
-    return [
-        FactionInfo(
-            faction_id=f.faction_id,
-            name=f.name,
-            faction_type=f.faction_type,
-            starting_sector_id=f.starting_sector_id,
-            starting_money=f.starting_money,
-            starting_science=f.starting_science,
-            starting_materials=f.starting_materials,
-            colony_ships=f.colony_ships,
-            starting_technologies=f.starting_technologies,
-            blueprint_defaults=[
-                BlueprintDefaultInfo(ship_type=b.ship_type, components=b.components)
-                for b in f.blueprint_defaults
-            ],
-            faction_ability=f.faction_ability,
-            faction_vp_bonus=f.faction_vp_bonus,
-            board_pair=f.board_pair,
-        )
-        for f in list_factions()
-    ]
+    return [_faction_to_info(f) for f in list_factions()]
 
 
 @router.get("/{game_id}/available-factions", response_model=list[FactionInfo])
@@ -181,27 +181,7 @@ async def get_available_factions(
     unavailable = get_unavailable_factions(chosen_ids)
 
     available = [f for f in list_factions() if f.faction_id not in unavailable]
-    return [
-        FactionInfo(
-            faction_id=f.faction_id,
-            name=f.name,
-            faction_type=f.faction_type,
-            starting_sector_id=f.starting_sector_id,
-            starting_money=f.starting_money,
-            starting_science=f.starting_science,
-            starting_materials=f.starting_materials,
-            colony_ships=f.colony_ships,
-            starting_technologies=f.starting_technologies,
-            blueprint_defaults=[
-                BlueprintDefaultInfo(ship_type=b.ship_type, components=b.components)
-                for b in f.blueprint_defaults
-            ],
-            faction_ability=f.faction_ability,
-            faction_vp_bonus=f.faction_vp_bonus,
-            board_pair=f.board_pair,
-        )
-        for f in available
-    ]
+    return [_faction_to_info(f) for f in available]
 
 
 @router.post("/{game_id}/select-faction", response_model=PlayerResponse)
@@ -525,6 +505,7 @@ async def get_game_scores(
             species=s["species"],
             vp_count=s["vp_count"],
             vp_breakdown=s["vp_breakdown"],
+            score_breakdown=s.get("score_breakdown"),
         )
         for s in standings
     ]

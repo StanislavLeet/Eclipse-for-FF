@@ -33,9 +33,11 @@ from app.data.system_tiles import (
     STARTING_SECTOR_TILES,
     SystemTile,
 )
+from app.data.npc_blueprints import NPC_BLUEPRINTS
 from app.models.hex_tile import HexTile, TileType
 from app.models.player import Player
 from app.models.sector_token import SectorToken
+from app.models.ship import Ship
 from app.models.system import System
 
 # Axial direction vectors for pointy-top hexagons
@@ -161,24 +163,6 @@ def _make_system(tile: HexTile, template: SystemTile, rotation: int) -> System:
     )
 
 
-def _build_inner_pool(rules_modules: list[str] | None) -> list[SystemTile]:
-    """Build the inner ring tile pool, augmented by optional modules."""
-    pool = list(INNER_RING_TILES)
-    if rules_modules:
-        # Hyperlanes tiles (not yet defined in base game data) would be appended here.
-        # The hook is intentionally empty so tests can verify module detection.
-        pass
-    return pool
-
-
-def _build_outer_pool(rules_modules: list[str] | None) -> list[SystemTile]:
-    """Build the outer ring tile pool, augmented by optional modules."""
-    pool = list(OUTER_RING_TILES)
-    if rules_modules:
-        # Hyperportal tiles (not yet defined in base game data) would be appended here.
-        pass
-    return pool
-
 
 async def generate_map(
     db: AsyncSession,
@@ -245,13 +229,23 @@ async def generate_map(
     gc_system = _make_system(gc_tile, GALACTIC_CENTER, 0)
     db.add(gc_system)
 
-    # GCDS token at Galactic Center
+    # GCDS token at Galactic Center (for frontend rendering)
     db.add(SectorToken(
         game_id=game_id,
         hex_tile_id=gc_tile.id,
         token_type="gcds",
         ship_count=1,
         is_alive=True,
+    ))
+    # GCDS Ship row — required for find_contested_hex_ids to trigger combat
+    db.add(Ship(
+        game_id=game_id,
+        player_id=None,
+        ship_type="gcds",
+        npc_type="gcds",
+        hex_tile_id=gc_tile.id,
+        hp_remaining=NPC_BLUEPRINTS["gcds"].base_hull,
+        is_ancient=True,
     ))
     placed_with_template[(0, 0)] = (gc_tile, GALACTIC_CENTER)
 
@@ -355,7 +349,7 @@ async def generate_map(
     for g_tile in guardian_tiles:
         db.add(_make_system(g_tile, GUARDIAN_SECTOR, g_tile.rotation))
         placed_with_template[(g_tile.q, g_tile.r)] = (g_tile, GUARDIAN_SECTOR)
-        # Guardian token — single ship, alive at game start
+        # Guardian token — for frontend rendering
         db.add(SectorToken(
             game_id=game_id,
             hex_tile_id=g_tile.id,
@@ -363,10 +357,20 @@ async def generate_map(
             ship_count=1,
             is_alive=True,
         ))
+        # Guardian Ship row — required for find_contested_hex_ids to trigger combat
+        db.add(Ship(
+            game_id=game_id,
+            player_id=None,
+            ship_type="guardian",
+            npc_type="guardian",
+            hex_tile_id=g_tile.id,
+            hp_remaining=NPC_BLUEPRINTS["guardian"].base_hull,
+            is_ancient=True,
+        ))
 
-    # ---- Build tile pools (may be augmented by optional modules) ----
-    inner_pool = _build_inner_pool(modules)
-    outer_pool = _build_outer_pool(modules)
+    # ---- Build tile pools ----
+    inner_pool = list(INNER_RING_TILES)
+    outer_pool = list(OUTER_RING_TILES)
     random.shuffle(inner_pool)
     random.shuffle(outer_pool)
     inner_idx = 0

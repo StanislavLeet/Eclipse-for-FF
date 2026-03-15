@@ -140,7 +140,14 @@ async def calculate_diplomacy_vp(db: AsyncSession, player_id: int, game_id: int)
 
 
 async def calculate_traitor_penalty(db: AsyncSession, player_id: int) -> int:
-    """Return VP penalty for holding the traitor token (0 in base game rules)."""
+    """Return VP penalty for holding the traitor token.
+
+    TRAITOR_VP_PENALTY is 0 in the base game; skip the DB query in that case.
+    When a house-rule penalty is configured (TRAITOR_VP_PENALTY > 0) this
+    function reads the player row to check whether they hold the traitor token.
+    """
+    if TRAITOR_VP_PENALTY == 0:
+        return 0
     result = await db.execute(select(Player).where(Player.id == player_id))
     player = result.scalar_one_or_none()
     if player and player.traitor_token:

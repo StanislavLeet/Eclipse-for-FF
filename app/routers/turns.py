@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.game import GameStatus
+from app.models.enums import GameStatus
 from app.models.user import User
 from app.schemas.turn import ActionRequest, ActionResponse, PlayerEconomyResponse, PlayerResourceResponse, TurnStateResponse
 from app.services.game_service import get_game, get_player_in_game, get_players_for_game

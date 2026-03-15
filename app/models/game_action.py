@@ -16,10 +16,13 @@ class ActionType(str, enum.Enum):
     move = "move"
     upgrade = "upgrade"
     colonize = "colonize"
+    place_orbital = "place_orbital"
+    place_monolith = "place_monolith"
+    withdraw_influence = "withdraw_influence"
     pass_action = "pass"
 
 
-# The seven primary action types that have cost tracks (Pass is free).
+# The primary action types that have cost tracks (Pass and free sub-actions are excluded).
 COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.explore,
     ActionType.influence,
@@ -28,6 +31,9 @@ COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.move,
     ActionType.upgrade,
     ActionType.colonize,
+    ActionType.place_orbital,
+    ActionType.place_monolith,
+    ActionType.withdraw_influence,
 })
 
 

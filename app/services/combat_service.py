@@ -121,10 +121,30 @@ def _gcds_stats(ship: Ship) -> CombatShipStats:
     )
 
 
+def _guardian_stats(ship: Ship) -> CombatShipStats:
+    """Stats for a Guardian ship defending an unused homeworld sector."""
+    bp = NPC_BLUEPRINTS["guardian"]
+    computer_accuracy = bp.computer_bonus
+    return CombatShipStats(
+        ship_id=ship.id,
+        player_id=None,
+        ship_type="guardian",
+        max_hp=bp.base_hull,
+        current_hp=ship.hp_remaining,
+        initiative=bp.initiative + computer_accuracy,
+        computer_accuracy=computer_accuracy,
+        shield_value=bp.shield_bonus,
+        weapons=[WeaponShot("cannon", 2, False) for _ in bp.cannons],
+        is_ancient=True,
+    )
+
+
 def _get_ancient_combat_stats(ship: Ship) -> CombatShipStats:
-    """Return hardcoded combat stats for any ancient/GCDS ship."""
+    """Return hardcoded combat stats for any ancient/GCDS/guardian ship."""
     if ship.ship_type == "gcds":
         return _gcds_stats(ship)
+    if ship.ship_type == "guardian":
+        return _guardian_stats(ship)
     return _ancient_interceptor_stats(ship)
 
 
@@ -334,10 +354,15 @@ def run_full_combat(
             break
         resolve_combat_round(side_a, side_b, log_entries, combat_round, rng)
 
-    # Determine winner
+    # Determine winner: draw if neither side eliminated, or both eliminated simultaneously
     a_survivors = [s for s in side_a if s.current_hp > 0]
     b_survivors = [s for s in side_b if s.current_hp > 0]
-    winner = "side_a" if a_survivors else ("side_b" if b_survivors else "draw")
+    if a_survivors and not b_survivors:
+        winner = "side_a"
+    elif b_survivors and not a_survivors:
+        winner = "side_b"
+    else:
+        winner = "draw"  # both alive (max rounds reached) or both dead simultaneously
     log_entries.append({"event": "combat_end", "winner": winner})
     return log_entries
 
@@ -401,6 +426,7 @@ async def attack_population_in_hex(
     winner_player_id: int,
     survivor_stats: list[CombatShipStats],
     log_entries: list[dict[str, Any]],
+    rng: random.Random | None = None,
 ) -> int:
     """Attack enemy population cubes using the winner's surviving cannons.
 
@@ -436,7 +462,7 @@ async def attack_population_in_hex(
                 break
 
             target_cube = enemy_cubes[cube_idx]
-            roll, hit = roll_attack(ship_stats.computer_accuracy, 0)  # no shields
+            roll, hit = roll_attack(ship_stats.computer_accuracy, 0, rng)  # no shields
 
             log_entries.append({
                 "event": "population_attack",
@@ -533,7 +559,7 @@ async def claim_sector_after_combat(
         })
         return False
 
-    # Return the previous owner's disc
+    # Return the previous owner's disc and remove their structures (orbitals/monoliths)
     previous_owner_id = hex_tile.owner_player_id
     if previous_owner_id is not None:
         prev_res_result = await db.execute(
@@ -544,6 +570,8 @@ async def claim_sector_after_combat(
             prev_resources.influence_discs_used = max(
                 0, prev_resources.influence_discs_used - 1
             )
+        from app.services.colony_service import _remove_structures_from_hex
+        await _remove_structures_from_hex(db, hex_tile_id)
 
     hex_tile.owner_player_id = winner_player_id
     winner_resources.influence_discs_used += 1
@@ -773,6 +801,7 @@ async def _resolve_combat_at_hex(
         if hostile_a is None:
             break  # All remaining pairs are in active diplomacy; no combat possible
 
+        assert hostile_b is not None  # hostile_a and hostile_b are always set together
         pid_a, pid_b = hostile_a, hostile_b
         ships_a = player_ships.get(pid_a, [])
         ships_b = player_ships.get(pid_b, [])
@@ -848,8 +877,8 @@ async def _resolve_combat_at_hex(
                     game_id=game_id,
                     hex_tile_id=hex_tile_id,
                     round_number=round_number,
-                    attacker_id=next(iter(surviving_player_ids), None),
-                    winner_player_id=next(iter(surviving_player_ids), None),
+                    attacker_id=winner_player_id,
+                    winner_player_id=winner_player_id,
                     log_entries=post_log_entries,
                 )
                 db.add(fallback_log)

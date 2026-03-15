@@ -386,7 +386,7 @@ def test_run_full_combat_never_exceeds_max_rounds():
         cs.roll_attack = original
 
     end_event = next(e for e in log if e.get("event") == "combat_end")
-    assert end_event is not None  # combat ends
+    assert end_event["winner"] == "draw"  # no one dies → draw after max rounds
 
 
 def test_run_full_combat_ends_immediately_when_one_side_empty():

@@ -4,8 +4,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.diplomacy import DiplomaticRelation
 from app.models.enums import GamePhase, GameStatus
 from app.models.game import Game
+from app.models.hex_structure import HexStructure
 from app.models.hex_tile import HexTile, TileType
 from app.models.planet_population import PlanetPopulation
 from app.models.player import Player
@@ -585,3 +587,86 @@ async def test_full_combat_population_attack_and_sector_claim(db_session: AsyncS
         assert res2.population_cubes["money"] == 3
     finally:
         cs.roll_attack = orig
+
+
+async def test_allied_players_on_same_hex_skip_combat(db_session: AsyncSession):
+    """Ships from two allied players sharing a hex must not fight each other.
+
+    CLAUDE.md pitfall #15: _resolve_combat_at_hex checks are_in_active_diplomacy
+    before resolving each player-vs-player battle.  If all pairs are allied,
+    no CombatLog record should be created.
+    """
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, user1.id, turn_order=1)
+    p2 = await _make_player(db_session, game.id, user2.id, turn_order=2)
+    await _make_resources(db_session, p1.id)
+    await _make_resources(db_session, p2.id)
+    await initialize_reputation_deck(db_session, game.id)
+
+    # Establish active diplomatic relation between p1 and p2
+    rel = DiplomaticRelation(
+        game_id=game.id,
+        player_a_id=min(p1.id, p2.id),
+        player_b_id=max(p1.id, p2.id),
+        status="active",
+        proposer_player_id=p1.id,
+    )
+    db_session.add(rel)
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=p1.id)
+    await _add_cannon_blueprint(db_session, p1.id)
+    await _add_cannon_blueprint(db_session, p2.id)
+    await _make_ship(db_session, game.id, p1.id, hex_tile.id, hp=5)
+    await _make_ship(db_session, game.id, p2.id, hex_tile.id, hp=5)
+    await db_session.flush()
+
+    logs = await _resolve_combat_at_hex(game.id, hex_tile.id, 1, db_session)
+
+    assert logs == [], "No combat should occur between diplomatically allied players"
+
+    # Both ships should still be alive on the hex
+    result = await db_session.execute(
+        select(Ship).where(Ship.game_id == game.id, Ship.hex_tile_id == hex_tile.id)
+    )
+    surviving = list(result.scalars().all())
+    assert len(surviving) == 2, "Both allied ships should survive"
+
+
+async def test_sector_claim_removes_previous_owner_structures(db_session: AsyncSession):
+    """When a winner claims a sector, the previous owner's structures are removed.
+
+    Regression guard: _remove_structures_from_hex must be called by
+    claim_sector_after_combat when the hex had an existing owner.
+    """
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, user1.id)
+    p2 = await _make_player(db_session, game.id, user2.id)
+    await _make_resources(db_session, p1.id, influence_discs_total=9, influence_discs_used=0)
+    await _make_resources(db_session, p2.id, influence_discs_total=9, influence_discs_used=3)
+
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=p2.id)
+
+    # Place an Orbital on the hex owned by p2
+    orbital = HexStructure(
+        owner_player_id=p2.id,
+        hex_tile_id=hex_tile.id,
+        structure_type="orbital",
+    )
+    db_session.add(orbital)
+    await db_session.flush()
+
+    log_entries: list = []
+    claimed = await claim_sector_after_combat(db_session, hex_tile.id, p1.id, log_entries)
+
+    assert claimed is True
+    await db_session.refresh(hex_tile)
+    assert hex_tile.owner_player_id == p1.id
+
+    # The orbital owned by p2 must have been removed
+    result = await db_session.execute(
+        select(HexStructure).where(HexStructure.hex_tile_id == hex_tile.id)
+    )
+    assert result.scalar_one_or_none() is None, "Previous owner's orbital must be removed on capture"

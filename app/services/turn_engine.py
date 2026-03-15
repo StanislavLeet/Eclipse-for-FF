@@ -309,6 +309,39 @@ async def submit_action(
             planet_slot=payload["planet_slot"],
         )
 
+    if action_type == ActionType.place_orbital:
+        if not payload or "hex_tile_id" not in payload:
+            raise ValueError("PLACE_ORBITAL action requires 'hex_tile_id' in payload")
+        from app.services.colony_service import execute_place_orbital
+        await execute_place_orbital(
+            db=db,
+            game_id=game.id,
+            player_id=player.id,
+            hex_tile_id=payload["hex_tile_id"],
+        )
+
+    if action_type == ActionType.place_monolith:
+        if not payload or "hex_tile_id" not in payload:
+            raise ValueError("PLACE_MONOLITH action requires 'hex_tile_id' in payload")
+        from app.services.colony_service import execute_place_monolith
+        await execute_place_monolith(
+            db=db,
+            game_id=game.id,
+            player_id=player.id,
+            hex_tile_id=payload["hex_tile_id"],
+        )
+
+    if action_type == ActionType.withdraw_influence:
+        if not payload or "hex_tile_id" not in payload:
+            raise ValueError("WITHDRAW_INFLUENCE action requires 'hex_tile_id' in payload")
+        from app.services.colony_service import execute_withdraw_influence
+        await execute_withdraw_influence(
+            db=db,
+            game_id=game.id,
+            player_id=player.id,
+            hex_tile_id=payload["hex_tile_id"],
+        )
+
     # Determine sequence number for replay ordering
     sequence_in_round = await _get_sequence_in_round(db, game.id, game.current_round)
 
