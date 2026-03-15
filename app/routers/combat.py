@@ -44,6 +44,7 @@ async def get_combat_logs_endpoint(
             "hex_tile_id": log.hex_tile_id,
             "round_number": log.round_number,
             "attacker_id": log.attacker_id,
+            "winner_player_id": log.winner_player_id,
             "log_entries": log.log_entries,
         }
         for log in logs

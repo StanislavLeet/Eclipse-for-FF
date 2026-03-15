@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.enums import GameStatus
+from app.models.enums import GamePhase, GameStatus
 from app.models.game import Game
 from app.models.hex_tile import HexTile, TileType
 from app.models.planet_population import PlanetPopulation
@@ -133,6 +133,8 @@ def test_high_initiative_wins():
 async def test_retreat_adjacent_succeeds(db_session: AsyncSession):
     user = await _make_user(db_session)
     game = await _make_game(db_session)
+    game.current_phase = GamePhase.combat
+    await db_session.flush()
     player = await _make_player(db_session, game.id, user.id)
     hex_a = await _make_hex(db_session, game.id, q=0, r=0)
     hex_b = await _make_hex(db_session, game.id, q=1, r=0)
@@ -145,6 +147,8 @@ async def test_retreat_adjacent_succeeds(db_session: AsyncSession):
 async def test_retreat_non_adjacent_rejected(db_session: AsyncSession):
     user = await _make_user(db_session)
     game = await _make_game(db_session)
+    game.current_phase = GamePhase.combat
+    await db_session.flush()
     player = await _make_player(db_session, game.id, user.id)
     hex_a = await _make_hex(db_session, game.id, q=0, r=0)
     hex_far = await _make_hex(db_session, game.id, q=5, r=5)
@@ -158,6 +162,8 @@ async def test_retreat_into_enemy_hex_rejected(db_session: AsyncSession):
     user1 = await _make_user(db_session, "alice")
     user2 = await _make_user(db_session, "bob")
     game = await _make_game(db_session)
+    game.current_phase = GamePhase.combat
+    await db_session.flush()
     p1 = await _make_player(db_session, game.id, user1.id, 1)
     p2 = await _make_player(db_session, game.id, user2.id, 2)
     hex_a = await _make_hex(db_session, game.id, q=0, r=0)
@@ -167,6 +173,18 @@ async def test_retreat_into_enemy_hex_rejected(db_session: AsyncSession):
     await _make_ship(db_session, game.id, p2.id, hex_b.id)
     with pytest.raises(ValueError, match="enemy ships"):
         await retreat_ship(game.id, p1.id, ship.id, hex_b.id, db_session)
+
+
+async def test_retreat_rejected_outside_combat_phase(db_session: AsyncSession):
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    # game.current_phase is None (not combat)
+    player = await _make_player(db_session, game.id, user.id)
+    hex_a = await _make_hex(db_session, game.id, q=0, r=0)
+    hex_b = await _make_hex(db_session, game.id, q=1, r=0)
+    ship = await _make_ship(db_session, game.id, player.id, hex_a.id)
+    with pytest.raises(ValueError, match="combat phase"):
+        await retreat_ship(game.id, player.id, ship.id, hex_b.id, db_session)
 
 
 # ---------------------------------------------------------------------------

@@ -39,6 +39,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.ship_parts import ComponentCategory, get_component, get_ship_type
 from app.models.combat_log import CombatLog
+from app.models.enums import GamePhase
+from app.models.game import Game
 from app.models.hex_tile import HexTile
 from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
@@ -222,14 +224,6 @@ def roll_attack_with_value(roll: int, attacker_computer: int, defender_shield: i
 # ---------------------------------------------------------------------------
 # Combat round resolution (in-memory)
 # ---------------------------------------------------------------------------
-
-def _ships_by_faction(stats_list: list[CombatShipStats]) -> dict[str, list[CombatShipStats]]:
-    """Group ships into factions.  player ships by str(player_id); ancients as 'ancient'."""
-    factions: dict[str, list[CombatShipStats]] = {}
-    for s in stats_list:
-        key = "ancient" if s.player_id is None else str(s.player_id)
-        factions.setdefault(key, []).append(s)
-    return factions
 
 
 def _pick_random_target(
@@ -969,6 +963,14 @@ async def retreat_ship(
     Returns the updated Ship.
     Raises ValueError on validation failure.
     """
+    # Validate game phase
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise ValueError(f"Game {game_id} not found")
+    if game.current_phase != GamePhase.combat:
+        raise ValueError("Retreat is only allowed during the combat phase")
+
     # Load the ship
     result = await db.execute(
         select(Ship).where(Ship.id == ship_id, Ship.game_id == game_id)

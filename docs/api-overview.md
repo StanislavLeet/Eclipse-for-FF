@@ -58,16 +58,16 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 
 ---
 
-## Turns — `/turns`
+## Turns — `/games`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/turns/{game_id}/action` | Bearer (active player) | Submit a game action. Body: `{action_type, payload}`. |
-| `POST` | `/turns/{game_id}/advance-phase` | Bearer (host) | Advance combat or upkeep phase manually. |
-| `GET` | `/turns/{game_id}/actions` | Bearer (participant) | Full action history for the game. |
-| `GET` | `/turns/{game_id}/turn-state` | Bearer (participant) | Current per-player token state and action costs. |
-| `GET` | `/turns/{game_id}/resources/{player_id}` | Bearer (participant) | Player economy snapshot. |
-| `GET` | `/turns/{game_id}/economy/{player_id}` | Bearer (participant) | Detailed economy breakdown including upkeep projections. |
+| `POST` | `/games/{game_id}/action` | Bearer (active player) | Submit a game action. Body: `{action_type, payload}`. |
+| `POST` | `/games/{game_id}/advance-phase` | Bearer (host) | Advance combat or upkeep phase manually. |
+| `GET` | `/games/{game_id}/actions` | Bearer (participant) | Full action history for the game. |
+| `GET` | `/games/{game_id}/turn-state` | Bearer (participant) | Current per-player token state and action costs. |
+| `GET` | `/games/{game_id}/resources/{player_id}` | Bearer (participant) | Player economy snapshot. |
+| `GET` | `/games/{game_id}/economy/{player_id}` | Bearer (participant) | Detailed economy breakdown including upkeep projections. |
 
 ### Action payload formats
 
@@ -84,31 +84,31 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 
 ---
 
-## Research — `/research`
+## Research — `/games`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `GET` | `/research/{game_id}/tech-market` | Bearer | Current technology market state (`TechMarketResponse`). |
-| `GET` | `/research/{game_id}/players/{player_id}/technologies` | Bearer | Player's owned technologies. |
-| `GET` | `/research/{game_id}/players/{player_id}/available-research` | Bearer | Technologies the player can legally research now (prerequisites met, not already owned). |
+| `GET` | `/games/{game_id}/tech-market` | Bearer | Current technology market state (`TechMarketResponse`). |
+| `GET` | `/games/{game_id}/players/{player_id}/technologies` | Bearer | Player's owned technologies. |
+| `GET` | `/games/{game_id}/players/{player_id}/available-research` | Bearer | Technologies the player can legally research now (prerequisites met, not already owned). |
 
 ---
 
-## Ships — `/ships`
+## Ships — `/games`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `GET` | `/ships/{game_id}/players/{player_id}/blueprints` | Bearer | Player's current ship blueprints with power balance. |
-| `GET` | `/ships/{game_id}/players/{player_id}/ships` | Bearer | All ships belonging to the player in this game. |
+| `GET` | `/games/{game_id}/players/{player_id}/blueprints` | Bearer | Player's current ship blueprints with power balance. |
+| `GET` | `/games/{game_id}/players/{player_id}/ships` | Bearer | All ships belonging to the player in this game. |
 
 ---
 
-## Combat — `/combat`
+## Combat — `/games`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `GET` | `/combat/{game_id}/combat/logs` | Bearer | Combat log entries for the game (ordered chronologically). |
-| `POST` | `/combat/{game_id}/combat/retreat` | Bearer (active player) | Retreat a ship from a pending combat. Body: `{ship_id, destination_hex_id}`. |
+| `GET` | `/games/{game_id}/combat/logs` | Bearer | Combat log entries for the game (ordered chronologically). |
+| `POST` | `/games/{game_id}/combat/retreat` | Bearer (active player) | Retreat a ship from a pending combat. Body: `{ship_id, destination_hex_id}`. |
 
 ---
 

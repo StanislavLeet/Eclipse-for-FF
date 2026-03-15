@@ -75,7 +75,7 @@ async def propose_diplomacy(
         raise ValueError(
             f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
-    target_count = await count_ambassadors_held(game_id, target_id, db)
+    target_count = await _count_non_broken_relations(game_id, target_id, db)
     if target_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {target_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"

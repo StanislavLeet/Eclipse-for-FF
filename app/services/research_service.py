@@ -185,10 +185,13 @@ async def validate_research(
     if tech.category == TechCategory.rare:
         owned_count = 0
     else:
-        owned_count = sum(
-            1 for t_id in owned_ids
-            if get_technology(t_id).category == tech.category
-        )
+        owned_count = 0
+        for t_id in owned_ids:
+            try:
+                if get_technology(t_id).category == tech.category:
+                    owned_count += 1
+            except KeyError:
+                pass
     effective_cost = calculate_effective_cost(tech, owned_count)
 
     return tech, effective_cost

@@ -172,6 +172,7 @@ class PlayerScoreResponse(BaseModel):
     species: Optional[Species]
     vp_count: int
     vp_breakdown: Optional[dict] = None
+    score_breakdown: Optional[dict] = None
 
     model_config = {"from_attributes": True}
 

@@ -224,8 +224,12 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     await db.refresh(game)
 
     # Notify all players that the game has started (best-effort)
-    from app.services.notification_service import notify_game_started
-    await notify_game_started(db, game, players)
+    try:
+        from app.services.notification_service import notify_game_started
+        await notify_game_started(db, game, players)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("notify_game_started failed", exc_info=True)
 
     return game
 

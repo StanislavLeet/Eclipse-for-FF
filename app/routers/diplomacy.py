@@ -62,9 +62,19 @@ class RelationOut(BaseModel):
 async def list_diplomacy(
     game_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     """List all diplomatic relations for a game."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.lobby:
+        participant = await db.execute(
+            select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+        )
+        if participant.scalar_one_or_none() is None:
+            raise HTTPException(status_code=403, detail="You are not a player in this game")
     relations = await get_relations_for_game(game_id, db)
     return [RelationOut.model_validate(r) for r in relations]
 
@@ -74,9 +84,19 @@ async def list_player_diplomacy(
     game_id: int,
     player_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     """List non-broken relations for a specific player."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.lobby:
+        participant = await db.execute(
+            select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+        )
+        if participant.scalar_one_or_none() is None:
+            raise HTTPException(status_code=403, detail="You are not a player in this game")
     relations = await get_player_relations(game_id, player_id, db)
     return [RelationOut.model_validate(r) for r in relations]
 
@@ -86,9 +106,19 @@ async def player_diplomacy_vp(
     game_id: int,
     player_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     """Return VP this player earns from active diplomatic relations."""
+    game_result = await db.execute(select(Game).where(Game.id == game_id))
+    game = game_result.scalar_one_or_none()
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != GameStatus.lobby:
+        participant = await db.execute(
+            select(Player).where(Player.game_id == game_id, Player.user_id == current_user.id)
+        )
+        if participant.scalar_one_or_none() is None:
+            raise HTTPException(status_code=403, detail="You are not a player in this game")
     vp = await get_diplomacy_vp(game_id, player_id, db)
     count = await count_ambassadors_held(game_id, player_id, db)
     return {"player_id": player_id, "ambassadors_held": count, "diplomacy_vp": vp}
