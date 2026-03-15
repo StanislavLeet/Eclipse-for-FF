@@ -461,6 +461,17 @@ async def place_orbital_from_discovery(
         # Player does not control the sector yet; store orbital for later or skip
         return None
 
+    # Skip if an orbital is already present (prevents duplicate VP when
+    # multiple orbital discovery tiles are drawn on the same sector).
+    existing = await db.execute(
+        select(HexStructure).where(
+            HexStructure.hex_tile_id == hex_tile_id,
+            HexStructure.structure_type == "orbital",
+        )
+    )
+    if existing.scalar_one_or_none() is not None:
+        return None
+
     structure = HexStructure(
         hex_tile_id=hex_tile_id,
         owner_player_id=player_id,
@@ -544,6 +555,14 @@ async def count_structures_vp(db: AsyncSession, player_id: int) -> int:
     )
     structures = list(result.scalars().all())
     return sum(STRUCTURE_VP.get(s.structure_type, 0) for s in structures)
+
+
+async def get_structures_for_tile(db: AsyncSession, hex_tile_id: int) -> list[HexStructure]:
+    """Return all HexStructure rows for a given tile."""
+    result = await db.execute(
+        select(HexStructure).where(HexStructure.hex_tile_id == hex_tile_id)
+    )
+    return list(result.scalars().all())
 
 
 async def _remove_structures_from_hex(db: AsyncSession, hex_tile_id: int) -> int:

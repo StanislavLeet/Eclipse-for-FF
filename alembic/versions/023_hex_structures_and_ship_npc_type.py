@@ -23,12 +23,10 @@ def upgrade() -> None:
     op.create_table(
         "hex_structures",
         sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("game_id", sa.Integer(), nullable=False),
-        sa.Column("player_id", sa.Integer(), nullable=False),
         sa.Column("hex_tile_id", sa.Integer(), nullable=False),
-        sa.Column("structure_type", sa.String(length=16), nullable=False),
-        sa.ForeignKeyConstraint(["game_id"], ["games.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["player_id"], ["players.id"], ondelete="CASCADE"),
+        sa.Column("owner_player_id", sa.Integer(), nullable=False),
+        sa.Column("structure_type", sa.String(length=32), nullable=False),
+        sa.ForeignKeyConstraint(["owner_player_id"], ["players.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["hex_tile_id"], ["hex_tiles.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -36,7 +34,10 @@ def upgrade() -> None:
         "ix_hex_structures_id", "hex_structures", ["id"], unique=False
     )
     op.create_index(
-        "ix_hex_structures_game_id", "hex_structures", ["game_id"], unique=False
+        "ix_hex_structures_hex_tile_id", "hex_structures", ["hex_tile_id"], unique=False
+    )
+    op.create_index(
+        "ix_hex_structures_owner_player_id", "hex_structures", ["owner_player_id"], unique=False
     )
 
     # --- ships: add npc_type column ---
@@ -48,6 +49,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_column("ships", "npc_type")
-    op.drop_index("ix_hex_structures_game_id", table_name="hex_structures")
+    op.drop_index("ix_hex_structures_owner_player_id", table_name="hex_structures")
+    op.drop_index("ix_hex_structures_hex_tile_id", table_name="hex_structures")
     op.drop_index("ix_hex_structures_id", table_name="hex_structures")
     op.drop_table("hex_structures")

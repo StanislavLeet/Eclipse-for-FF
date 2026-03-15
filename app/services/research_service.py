@@ -169,7 +169,7 @@ async def validate_research(
             select(GameTechMarket).where(
                 GameTechMarket.game_id == game_id,
                 GameTechMarket.tech_id == tech_id,
-            )
+            ).with_for_update()
         )
         market_entry = market_result.scalar_one_or_none()
         if market_entry is None:

@@ -224,7 +224,21 @@ async def submit_action(
     payload: dict[str, Any] | None = None,
 ) -> GameAction:
     """Record an action, update turn state, and trigger phase transitions if needed."""
-    validate_action(game, player, action_type)
+    # Re-fetch the player with a row-level lock before validating to serialise
+    # concurrent requests from the same client.  In PostgreSQL this blocks until
+    # any in-flight action for this player commits; in SQLite the FOR UPDATE
+    # clause is silently dropped (no concurrent writes in SQLite anyway).
+    # populate_existing=True ensures SQLAlchemy overwrites the identity-map
+    # instance with the freshly committed DB values after the lock is acquired,
+    # so is_active_turn and action_counts reflect what the previous request wrote.
+    locked = await db.execute(
+        select(Player).where(Player.id == player.id).with_for_update(),
+        execution_options={"populate_existing": True},
+    )
+    locked_player = locked.scalar_one_or_none()
+    if locked_player is None:
+        raise ValueError("Player not found")
+    validate_action(game, locked_player, action_type)
 
     # Calculate and deduct escalating influence-disc cost
     cost = get_action_cost(player, action_type)
@@ -232,7 +246,9 @@ async def submit_action(
         await _deduct_influence_discs(player.id, cost, db)
 
     # Execute action-type-specific logic
-    if action_type == ActionType.build and payload and "ship_type" in payload:
+    if action_type == ActionType.build:
+        if not payload or "ship_type" not in payload:
+            raise ValueError("BUILD action requires 'ship_type' in payload")
         await validate_and_deduct_build_cost(player.id, payload["ship_type"], db)
         await build_ship(player.id, game.id, payload["ship_type"], db)
 

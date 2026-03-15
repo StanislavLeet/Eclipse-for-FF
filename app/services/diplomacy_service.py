@@ -1,6 +1,7 @@
 """Diplomacy service — ambassador exchange and diplomatic relations."""
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.diplomacy_rules import AMBASSADOR_VP, AMBASSADORS_PER_PLAYER
@@ -46,7 +47,7 @@ async def _get_existing(
             DiplomaticRelation.player_a_id == lo,
             DiplomaticRelation.player_b_id == hi,
             DiplomaticRelation.status != "broken",
-        )
+        ).with_for_update()
     )
     return result.scalar_one_or_none()
 
@@ -95,7 +96,13 @@ async def propose_diplomacy(
         proposed_at_round=round_number,
     )
     db.add(relation)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise ValueError(
+            f"A relation already exists between players {proposer_id} and {target_id}"
+        )
     return relation
 
 

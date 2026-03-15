@@ -20,7 +20,7 @@ from app.services.research_service import (
     get_player_technologies,
     get_tech_market,
 )
-from app.data.technologies import get_technology, list_technologies
+from app.data.technologies import TechCategory, get_technology, list_technologies
 
 router = APIRouter(prefix="/games", tags=["research"])
 
@@ -140,7 +140,10 @@ async def get_available_technologies_endpoint(
         prereqs_met = all(p in owned_ids for p in tech.prerequisites)
         if not prereqs_met:
             continue
-        owned_count = await count_techs_in_category(player_id, tech.category, db)
+        if tech.category == TechCategory.rare:
+            owned_count = 0
+        else:
+            owned_count = await count_techs_in_category(player_id, tech.category, db)
         effective_cost = calculate_effective_cost(tech, owned_count)
         result.append(
             TechnologyDefinitionResponse(
