@@ -111,6 +111,7 @@ async def accept_diplomacy(
     Raises ValueError if:
     - The relation does not exist or is not pending
     - The accepter is not the target of the proposal (i.e., the other player)
+    - Either party has already reached the ambassador limit
     """
     result = await db.execute(
         select(DiplomaticRelation).where(
@@ -132,6 +133,20 @@ async def accept_diplomacy(
     if accepter_id != other_player:
         raise ValueError(
             f"Player {accepter_id} is not the target of relation {relation_id}"
+        )
+
+    # Re-check ambassador capacity at acceptance time to prevent races where
+    # multiple pending proposals are all accepted before any activates.
+    proposer_id = relation.proposer_player_id
+    accepter_count = await _count_active_relations(game_id, accepter_id, db)
+    if accepter_count >= AMBASSADORS_PER_PLAYER:
+        raise ValueError(
+            f"Player {accepter_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
+        )
+    proposer_count = await _count_active_relations(game_id, proposer_id, db)
+    if proposer_count >= AMBASSADORS_PER_PLAYER:
+        raise ValueError(
+            f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
 
     relation.status = "active"

@@ -66,8 +66,8 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 | `POST` | `/games/{game_id}/advance-phase` | Bearer (host) | Advance combat or upkeep phase manually. |
 | `GET` | `/games/{game_id}/actions` | Bearer (participant) | Full action history for the game. |
 | `GET` | `/games/{game_id}/turn-state` | Bearer (participant) | Current per-player token state and action costs. |
-| `GET` | `/games/{game_id}/resources/{player_id}` | Bearer (participant) | Player economy snapshot. |
-| `GET` | `/games/{game_id}/economy/{player_id}` | Bearer (participant) | Detailed economy breakdown including upkeep projections. |
+| `GET` | `/games/{game_id}/players/{player_id}/resources` | Bearer (participant) | Player economy snapshot. |
+| `GET` | `/games/{game_id}/players/{player_id}/economy` | Bearer (participant) | Detailed economy breakdown including upkeep projections. |
 
 ### Action payload formats
 
@@ -90,7 +90,7 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 |---|---|---|---|
 | `GET` | `/games/{game_id}/tech-market` | Bearer | Current technology market state (`TechMarketResponse`). |
 | `GET` | `/games/{game_id}/players/{player_id}/technologies` | Bearer | Player's owned technologies. |
-| `GET` | `/games/{game_id}/players/{player_id}/available-research` | Bearer | Technologies the player can legally research now (prerequisites met, not already owned). |
+| `GET` | `/games/{game_id}/players/{player_id}/technologies/available` | Bearer | Technologies the player can legally research now (prerequisites met, not already owned). |
 
 ---
 
@@ -119,9 +119,9 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 | `GET` | `/games/{game_id}/diplomacy` | Bearer | All diplomatic relations in this game. |
 | `GET` | `/games/{game_id}/diplomacy/player/{player_id}` | Bearer | Relations involving a specific player. |
 | `GET` | `/games/{game_id}/diplomacy/player/{player_id}/vp` | Bearer | Diplomatic VP summary for a player. |
-| `POST` | `/games/{game_id}/diplomacy/propose` | Bearer | Propose a relation. Body: `{target_player_id, round_number}`. |
+| `POST` | `/games/{game_id}/diplomacy/propose` | Bearer | Propose a relation. Body: `{target_player_id}`. |
 | `POST` | `/games/{game_id}/diplomacy/{relation_id}/accept` | Bearer | Accept a pending proposal. |
-| `POST` | `/games/{game_id}/diplomacy/{relation_id}/break` | Bearer | Break an active or pending relation. Body: `{round_number}`. |
+| `POST` | `/games/{game_id}/diplomacy/{relation_id}/break` | Bearer | Break an active or pending relation. |
 
 ---
 
@@ -211,18 +211,25 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 ```json
 {
   "game_id": 1,
-  "is_final": false,
-  "scores": [
+  "game_status": "active",
+  "winner_player_id": null,
+  "players": [
     {
       "player_id": 1,
       "user_id": 1,
-      "total_vp": 14,
-      "sector_vp": 6,
-      "reputation_vp": 4,
-      "discovery_vp": 2,
-      "tech_vp": 2,
-      "faction_bonus_vp": 0,
-      "traitor_penalty": 0
+      "species": "human",
+      "vp_count": 16,
+      "score_breakdown": {
+        "sector": 6,
+        "reputation": 4,
+        "discovery": 0,
+        "structure": 1,
+        "tech": 2,
+        "diplomacy": 1,
+        "traitor_penalty": 0,
+        "total": 16
+      },
+      "vp_breakdown": {"sector": 6, "reputation": 4, "discovery": 0, "structure": 1, "tech": 2, "diplomacy": 1, "traitor_penalty": 0, "total": 16}
     }
   ]
 }

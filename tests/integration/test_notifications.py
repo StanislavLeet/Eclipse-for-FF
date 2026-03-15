@@ -112,8 +112,8 @@ class TestNotifyTurnChange:
             await notify_turn_change(db_session, game, player)
 
         body = mock_send.call_args.args[2]
-        assert "2" in body  # current_round
-        assert "action" in body  # current_phase
+        assert "Round: 2" in body  # current_round
+        assert "Phase: action" in body  # current_phase
 
     async def test_skips_when_no_email_found(self, db_session):
         user = await _make_user(db_session, "turnno@example.com", "turnnouser")

@@ -897,8 +897,8 @@ class TestGetFullMap:
 
         result = await get_full_map(db_session, game.id)
         entry = next((e for e in result if e["id"] == unexplored.id), None)
-        if entry is not None:
-            assert entry["system"] is None
+        assert entry is not None, "Unexplored tile must appear in the full map response"
+        assert entry["system"] is None
 
 
 # ---------------------------------------------------------------------------

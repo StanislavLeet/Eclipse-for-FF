@@ -33,11 +33,13 @@ routers/   →  schemas/  →  services/  →  models/
 |---|---|
 | `app/models/base.py` | `DeclarativeBase` — import Base from here |
 | `app/models/__init__.py` | **Must import every model** so `Base.metadata.create_all` registers all tables |
-| `app/models/enums.py` | Centralised enum definitions (`GameStatus`, `GamePhase`, `MapSize`, `ActionTokenState`, `Species`). Import enums from here, not from `app.models.game` or `app.models.player`. |
+| `app/models/enums.py` | Centralised enum definitions (`GameStatus`, `GamePhase`, `MapSize`, `ActionTokenState`, `Species`, `RulesModule`). Import enums from here, not from `app.models.game` or `app.models.player`. |
 | `app/models/hex_structure.py` | `HexStructure` — Orbitals and Monoliths; `STRUCTURE_VP` dict used by `victory_service` |
 | `app/models/game_tech_market.py` | `GameTechMarket` — per-game technology market state (must be initialized at game start) |
 | `app/models/diplomacy.py` | `DiplomaticRelation` — ambassador exchange between players |
 | `app/models/reputation_tile.py` | `GameReputationTile` — reputation tiles drawn during combat |
+| `app/models/discovery_tile.py` | `DiscoveryTile` — per-game shuffled discovery deck; one row per template tile per game (must be initialized at game start) |
+| `app/models/sector_token.py` | `SectorToken` — live NPC defenders (Ancient/Guardian/GCDS) on hex tiles; used for frontend rendering |
 | `app/models/player_economy.py` | Computed economy dataclass (not a DB table) |
 | `app/database.py` | Async engine + `get_db()` dependency |
 | `app/config.py` | `Settings` using `pydantic_settings.SettingsConfigDict` (NOT `class Config`) |
@@ -48,6 +50,8 @@ routers/   →  schemas/  →  services/  →  models/
 | `app/data/reputation_tiles.py` | Reputation tile catalog (`REPUTATION_TILES`) |
 | `app/data/npc_blueprints.py` | Ancient / Guardian / GCDS hardcoded combat stats |
 | `app/data/setup_rules.py` | Player-count-dependent map layout rules |
+| `app/data/diplomacy_rules.py` | Diplomacy constants: `AMBASSADORS_PER_PLAYER`, `AMBASSADOR_VP` — source of truth for ambassador limit and end-game VP |
+| `app/services/discovery_service.py` | `initialize_discovery_deck` / `draw_discovery_tile` / `apply_discovery_effect` / `initialize_reputation_deck` / `draw_reputation_tiles` |
 
 ---
 
@@ -110,6 +114,8 @@ venv/bin/pytest                           # full suite
 venv/bin/pytest --cov=app -q              # with coverage
 venv/bin/pytest tests/test_games.py -v   # single module
 venv/bin/pytest tests/rules/ --cov=app/services --cov-report=term-missing -q  # rules coverage
+venv/bin/pytest tests/integration/ -v    # notification integration tests
+venv/bin/pytest tests/frontend/ -v       # frontend rendering tests
 ```
 
 Coverage target: **85%+** for rules-critical backend services.
@@ -163,3 +169,4 @@ Migration files live in `alembic/versions/`. The `env.py` uses `asyncio.run` to 
 12. **`council` module is gone** — `app/routers/council.py`, `app/services/council_service.py`, and `app/models/council.py` have been replaced by the diplomacy system. Any import of these old paths will raise `ImportError`. Use `app/routers/diplomacy.py` and `app/services/diplomacy_service.py` instead.
 13. **Game-start initialization** — some models require rows to be inserted when a game starts (not just by Alembic). `GameTechMarket` and the discovery/reputation decks are initialized by `initialize_tech_market` / `initialize_discovery_deck` / `initialize_reputation_deck` called from `game_service.start_game`. New models that require per-game rows must follow the same pattern.
 14. **`faction_vp_bonus` is display-only and is NOT applied at scoring** — `FactionData.faction_vp_bonus` in `app/data/factions.py` is a human-readable description string (e.g. "Score 1 VP per 3 money"). `victory_service.calculate_final_vp` does not compute or apply it; `score_breakdown` will never have a `faction_bonus` key. Faction bonus VP is a planned future addition — do not read `score_breakdown["faction_bonus"]`.
+15. **`combat_service` skips battles between diplomatically allied players** — `_resolve_combat_at_hex` calls `are_in_active_diplomacy` before resolving each player-vs-player battle. Players with an active diplomatic relation are never placed in combat against each other. Do not remove or bypass this call; it is the rules-correct implementation of the ambassador protection rule.
