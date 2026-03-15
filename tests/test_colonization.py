@@ -687,37 +687,30 @@ async def test_build_colony_ship_costs_2_materials(db_session: AsyncSession):
     assert BUILD_COSTS["colony_ship"] == 2
 
 
-async def test_build_colony_ship_creates_ship(db_session: AsyncSession):
+async def test_build_colony_ship_increments_token(db_session: AsyncSession):
+    """Building a colony ship increments the supply token (not a Ship DB record)."""
     from app.services.ship_service import build_ship
     from app.services.resource_service import validate_and_deduct_build_cost
 
     game, player = await _make_game_and_player(db_session)
-
-    # Give player a homeworld hex
-    homeworld = HexTile(
-        game_id=game.id, q=0, r=0, tile_type=TileType.homeworld,
-        is_explored=True, owner_player_id=player.id
-    )
-    db_session.add(homeworld)
-    await db_session.flush()
 
     res_result = await db_session.execute(
         select(PlayerResources).where(PlayerResources.player_id == player.id)
     )
     resources = res_result.scalar_one()
     resources.materials = 5
+    initial_colony_ships = resources.colony_ships
     await db_session.flush()
 
     await validate_and_deduct_build_cost(player.id, "colony_ship", db_session)
-    ship = await build_ship(player.id, game.id, "colony_ship", db_session)
+    result = await build_ship(player.id, game.id, "colony_ship", db_session)
 
-    assert ship.ship_type == "colony_ship"
-    assert ship.hp_remaining == 1
-    assert ship.player_id == player.id
-    assert ship.hex_tile_id == homeworld.id
+    # Returns None — colony ships are tokens, not Ship DB records
+    assert result is None
 
     await db_session.refresh(resources)
     assert resources.materials == 3  # 5 - 2 = 3
+    assert resources.colony_ships == initial_colony_ships + 1
 
 
 # ---------------------------------------------------------------------------

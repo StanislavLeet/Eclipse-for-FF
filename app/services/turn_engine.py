@@ -389,6 +389,9 @@ async def submit_action(
 
 async def _advance_turn(db: AsyncSession, game: Game, current_player: Player) -> None:
     """Move active turn to the next eligible player, or transition the phase."""
+    # Flush so that any in-memory mutations (e.g. has_passed = True set in submit_action)
+    # are visible to the subsequent DB query under asyncpg.
+    await db.flush()
     result = await db.execute(select(Player).where(Player.game_id == game.id))
     players = list(result.scalars().all())
     sorted_players = sorted(

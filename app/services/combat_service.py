@@ -559,7 +559,7 @@ async def claim_sector_after_combat(
         })
         return False
 
-    # Return the previous owner's disc and remove their structures (orbitals/monoliths)
+    # Return the previous owner's disc, remove their population and structures
     previous_owner_id = hex_tile.owner_player_id
     if previous_owner_id is not None:
         prev_res_result = await db.execute(
@@ -570,7 +570,11 @@ async def claim_sector_after_combat(
             prev_resources.influence_discs_used = max(
                 0, prev_resources.influence_discs_used - 1
             )
-        from app.services.colony_service import _remove_structures_from_hex
+        from app.services.colony_service import (
+            _remove_structures_from_hex,
+            remove_population_from_hex,
+        )
+        await remove_population_from_hex(db, hex_tile_id)
         await _remove_structures_from_hex(db, hex_tile_id)
 
     hex_tile.owner_player_id = winner_player_id

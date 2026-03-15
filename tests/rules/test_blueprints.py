@@ -629,13 +629,27 @@ class TestBuildShipService:
         with pytest.raises(ValueError):
             await build_ship(player.id, game.id, "flying_saucer", db_session)
 
-    async def test_build_colony_ship_no_blueprint_required(self, db_session: AsyncSession):
+    async def test_build_colony_ship_increments_token(self, db_session: AsyncSession):
+        """Building a colony ship increments the supply token, not a Ship record."""
+        from app.models.player_resources import PlayerResources
         from app.services.ship_service import build_ship
         game, player = await self._setup(db_session)
 
-        ship = await build_ship(player.id, game.id, "colony_ship", db_session)
-        assert ship.ship_type == "colony_ship"
-        assert ship.hp_remaining == 1
+        # Create a PlayerResources record so the colony ship build can update it
+        resources = PlayerResources(
+            player_id=player.id,
+            money=0, science=0, materials=0,
+            colony_ships=2,
+        )
+        db_session.add(resources)
+        await db_session.flush()
+
+        result = await build_ship(player.id, game.id, "colony_ship", db_session)
+
+        # Returns None — colony ships are tokens, not Ship DB records
+        assert result is None
+        await db_session.refresh(resources)
+        assert resources.colony_ships == 3
 
     async def test_get_ships_for_game(self, db_session: AsyncSession):
         from app.services.ship_service import build_ship, get_ships_for_game

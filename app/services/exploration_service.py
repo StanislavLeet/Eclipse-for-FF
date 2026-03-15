@@ -114,7 +114,7 @@ async def _place_ancient_ships(
         ship = Ship(
             game_id=game_id,
             player_id=None,
-            ship_type="cruiser",   # ancient ships use cruiser stats
+            ship_type="ancient_cruiser",
             hex_tile_id=hex_tile_id,
             hp_remaining=1,
             is_ancient=True,

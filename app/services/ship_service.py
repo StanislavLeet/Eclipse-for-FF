@@ -237,31 +237,31 @@ async def build_ship(
     game_id: int,
     ship_type: str,
     db: AsyncSession,
-) -> Ship:
+) -> Ship | None:
     """Create a Ship record and place it on the player's homeworld hex.
 
     This does NOT deduct materials — that is handled in resource_service via
     validate_and_deduct_build_cost before this function is called.
 
     Raises ValueError if the ship type is unknown or the blueprint is invalid.
-    Colony ships are handled as a special case: no blueprint is required.
+    Colony ships are supply tokens (not Ship records): returns None after
+    incrementing PlayerResources.colony_ships.
     """
     ship_type = ship_type.lower()
 
-    # Colony ships have no blueprint; handle them as a special case.
+    # Colony ships are supply tokens, not movable Ship records.
+    # Building one increments the PlayerResources.colony_ships counter.
     if ship_type == "colony_ship":
-        homeworld_hex_id = await find_player_homeworld(player_id, game_id, db)
-        ship = Ship(
-            game_id=game_id,
-            player_id=player_id,
-            ship_type="colony_ship",
-            hex_tile_id=homeworld_hex_id,
-            hp_remaining=1,
-            is_ancient=False,
+        from app.models.player_resources import PlayerResources
+        res_result = await db.execute(
+            select(PlayerResources).where(PlayerResources.player_id == player_id)
         )
-        db.add(ship)
+        resources = res_result.scalar_one_or_none()
+        if resources is None:
+            raise ValueError("No resources record found for player")
+        resources.colony_ships += 1
         await db.flush()
-        return ship
+        return None
 
     try:
         st = get_ship_type(ship_type)
@@ -277,6 +277,8 @@ async def build_ship(
         )
 
     homeworld_hex_id = await find_player_homeworld(player_id, game_id, db)
+    if homeworld_hex_id is None:
+        raise ValueError("No homeworld found for player — cannot build ship")
 
     ship = Ship(
         game_id=game_id,
