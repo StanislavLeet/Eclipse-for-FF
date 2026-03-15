@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.data.npc_blueprints import NPC_BLUEPRINTS
 from app.data.ship_parts import ComponentCategory, get_component, get_ship_type
 from app.models.combat_log import CombatLog
 from app.models.enums import GamePhase
@@ -44,6 +45,7 @@ from app.models.game import Game
 from app.models.hex_tile import HexTile
 from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
+from app.services.diplomacy_service import are_in_active_diplomacy
 
 MAX_COMBAT_ROUNDS = 10
 
@@ -105,7 +107,7 @@ def _gcds_stats(ship: Ship) -> CombatShipStats:
         ship_id=ship.id,
         player_id=None,
         ship_type="gcds",
-        max_hp=2,
+        max_hp=NPC_BLUEPRINTS["gcds"].base_hull,
         current_hp=ship.hp_remaining,
         initiative=base_initiative + computer_accuracy,
         computer_accuracy=computer_accuracy,
@@ -578,7 +580,8 @@ async def repair_all_ships_after_combat(
     repaired = 0
     for ship in ships:
         if ship.is_ancient:
-            max_hp = 2 if ship.ship_type == "gcds" else 1
+            blueprint = NPC_BLUEPRINTS.get(ship.ship_type or "")
+            max_hp = blueprint.base_hull if blueprint else 1
         else:
             try:
                 ship_type_def = get_ship_type(ship.ship_type)
@@ -742,20 +745,33 @@ async def _resolve_combat_at_hex(
                     player_ships.setdefault(ship.player_id, []).append(ship)
 
     # --- Phase 2: Player vs Player (sequential 1v1 by player_id order) ---
+    # Players in an active diplomatic relation skip each other; we scan for the
+    # first hostile pair so that e.g. [allied(1,2), enemy(2,3)] still works.
     player_ids = sorted(player_ships.keys())
     while len(player_ids) >= 2:
-        pid_a = player_ids[0]
-        pid_b = player_ids[1]
+        # Prune players with no ships first
+        player_ids = [p for p in player_ids if player_ships.get(p)]
+        if len(player_ids) < 2:
+            break
+
+        # Find the first hostile pair in sorted order
+        hostile_a: int | None = None
+        hostile_b: int | None = None
+        for i in range(len(player_ids)):
+            for j in range(i + 1, len(player_ids)):
+                if not await are_in_active_diplomacy(game_id, player_ids[i], player_ids[j], db):
+                    hostile_a = player_ids[i]
+                    hostile_b = player_ids[j]
+                    break
+            if hostile_a is not None:
+                break
+
+        if hostile_a is None:
+            break  # All remaining pairs are in active diplomacy; no combat possible
+
+        pid_a, pid_b = hostile_a, hostile_b
         ships_a = player_ships.get(pid_a, [])
         ships_b = player_ships.get(pid_b, [])
-
-        if not ships_a or not ships_b:
-            # One side has no ships; remove them and continue
-            if not ships_a:
-                player_ids.remove(pid_a)
-            else:
-                player_ids.remove(pid_b)
-            continue
 
         log = await _run_single_battle(
             game_id=game_id,

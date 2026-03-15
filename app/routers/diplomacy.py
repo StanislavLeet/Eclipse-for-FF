@@ -199,6 +199,7 @@ async def accept(
     try:
         relation = await accept_diplomacy(game_id, accepter.id, relation_id, game.current_round, db)
         await db.commit()
+        await db.refresh(relation)
         return RelationOut.model_validate(relation)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
