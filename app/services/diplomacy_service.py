@@ -13,10 +13,14 @@ def _canonical(a: int, b: int) -> tuple[int, int]:
     return (a, b) if a < b else (b, a)
 
 
-async def _count_non_broken_relations(
+async def _count_active_relations(
     game_id: int, player_id: int, db: AsyncSession
 ) -> int:
-    """Return the number of pending or active relations involving a player."""
+    """Return the number of active (accepted) relations involving a player.
+
+    Pending relations are not counted so that unaccepted proposals do not
+    consume ambassador slots — ambassadors are only exchanged on acceptance.
+    """
     result = await db.execute(
         select(DiplomaticRelation).where(
             DiplomaticRelation.game_id == game_id,
@@ -24,7 +28,7 @@ async def _count_non_broken_relations(
                 DiplomaticRelation.player_a_id == player_id,
                 DiplomaticRelation.player_b_id == player_id,
             ),
-            DiplomaticRelation.status != "broken",
+            DiplomaticRelation.status == "active",
         )
     )
     return len(list(result.scalars().all()))
@@ -70,12 +74,12 @@ async def propose_diplomacy(
             f"{proposer_id} and {target_id}"
         )
 
-    proposer_count = await _count_non_broken_relations(game_id, proposer_id, db)
+    proposer_count = await _count_active_relations(game_id, proposer_id, db)
     if proposer_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
-    target_count = await _count_non_broken_relations(game_id, target_id, db)
+    target_count = await _count_active_relations(game_id, target_id, db)
     if target_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {target_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"

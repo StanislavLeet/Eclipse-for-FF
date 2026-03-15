@@ -78,6 +78,13 @@ async def _make_hex(db: AsyncSession, game_id: int, q: int = 0, r: int = 0, owne
     return h
 
 
+async def _make_system(db: AsyncSession, hex_tile_id: int, wormholes: list[int]) -> None:
+    from app.models.system import System
+    s = System(hex_tile_id=hex_tile_id, wormholes=wormholes)
+    db.add(s)
+    await db.flush()
+
+
 async def _make_ship(db: AsyncSession, game_id: int, player_id: int | None, hex_tile_id: int, ship_type: str = "interceptor", hp: int = 1, is_ancient: bool = False) -> Ship:
     s = Ship(game_id=game_id, player_id=player_id, ship_type=ship_type, hex_tile_id=hex_tile_id, hp_remaining=hp, is_ancient=is_ancient)
     db.add(s)
@@ -136,8 +143,11 @@ async def test_retreat_adjacent_succeeds(db_session: AsyncSession):
     game.current_phase = GamePhase.combat
     await db_session.flush()
     player = await _make_player(db_session, game.id, user.id)
+    # (0,0) → (1,0) is direction 0; opposite is direction 3
     hex_a = await _make_hex(db_session, game.id, q=0, r=0)
     hex_b = await _make_hex(db_session, game.id, q=1, r=0)
+    await _make_system(db_session, hex_a.id, [0])
+    await _make_system(db_session, hex_b.id, [3])
     ship = await _make_ship(db_session, game.id, player.id, hex_a.id)
     await _make_ship(db_session, game.id, None, hex_a.id, is_ancient=True)
     result = await retreat_ship(game.id, player.id, ship.id, hex_b.id, db_session)
@@ -154,7 +164,7 @@ async def test_retreat_non_adjacent_rejected(db_session: AsyncSession):
     hex_far = await _make_hex(db_session, game.id, q=5, r=5)
     ship = await _make_ship(db_session, game.id, player.id, hex_a.id)
     await _make_ship(db_session, game.id, None, hex_a.id, is_ancient=True)
-    with pytest.raises(ValueError, match="not adjacent"):
+    with pytest.raises(ValueError, match="not wormhole-connected"):
         await retreat_ship(game.id, player.id, ship.id, hex_far.id, db_session)
 
 
@@ -166,8 +176,11 @@ async def test_retreat_into_enemy_hex_rejected(db_session: AsyncSession):
     await db_session.flush()
     p1 = await _make_player(db_session, game.id, user1.id, 1)
     p2 = await _make_player(db_session, game.id, user2.id, 2)
+    # (0,0) → (1,0) is direction 0; opposite is direction 3
     hex_a = await _make_hex(db_session, game.id, q=0, r=0)
     hex_b = await _make_hex(db_session, game.id, q=1, r=0)
+    await _make_system(db_session, hex_a.id, [0])
+    await _make_system(db_session, hex_b.id, [3])
     ship = await _make_ship(db_session, game.id, p1.id, hex_a.id)
     await _make_ship(db_session, game.id, None, hex_a.id, is_ancient=True)
     await _make_ship(db_session, game.id, p2.id, hex_b.id)

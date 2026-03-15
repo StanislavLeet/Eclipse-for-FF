@@ -19,7 +19,7 @@ class ActionType(str, enum.Enum):
     pass_action = "pass"
 
 
-# The six primary action types that have cost tracks (Pass is free).
+# The seven primary action types that have cost tracks (Pass is free).
 COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.explore,
     ActionType.influence,
@@ -27,6 +27,7 @@ COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.research,
     ActionType.move,
     ActionType.upgrade,
+    ActionType.colonize,
 })
 
 

@@ -182,10 +182,8 @@ async def validate_research(
             )
 
     # Calculate discounted cost (rare techs get no category discount)
-    if tech.category == TechCategory.rare:
-        owned_count = 0
-    else:
-        owned_count = 0
+    owned_count = 0
+    if tech.category != TechCategory.rare:
         for t_id in owned_ids:
             try:
                 if get_technology(t_id).category == tech.category:

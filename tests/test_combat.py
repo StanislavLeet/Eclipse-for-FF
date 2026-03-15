@@ -137,6 +137,13 @@ async def _create_hex(db: AsyncSession, game_id: int, q: int, r: int) -> HexTile
     return hex_tile
 
 
+async def _create_system(db: AsyncSession, hex_tile_id: int, wormholes: list[int]) -> None:
+    from app.models.system import System
+    s = System(hex_tile_id=hex_tile_id, wormholes=wormholes)
+    db.add(s)
+    await db.flush()
+
+
 async def _place_ship(
     db: AsyncSession, game_id: int, player_id: int | None,
     hex_tile_id: int, ship_type: str = "interceptor",
@@ -650,9 +657,11 @@ async def test_get_combat_logs_filtered_by_round(db_session: AsyncSession):
 async def test_retreat_ship_valid(db_session: AsyncSession):
     game, player_a, player_b = await _create_game_and_players(db_session, "retreat1")
 
-    # Create two adjacent hexes (axial neighbors differ by 1 in q)
+    # Create two adjacent hexes; (0,0)→(1,0) is direction 0, opposite is 3
     hex_current = await _create_hex(db_session, game.id, 0, 0)
     hex_target = await _create_hex(db_session, game.id, 1, 0)  # adjacent to (0,0)
+    await _create_system(db_session, hex_current.id, [0])
+    await _create_system(db_session, hex_target.id, [3])
 
     # Place player_a's ship on current hex
     ship = await _place_ship(db_session, game.id, player_a.id, hex_current.id)
@@ -679,7 +688,7 @@ async def test_retreat_ship_non_adjacent_rejected(db_session: AsyncSession):
     ship = await _place_ship(db_session, game.id, player_a.id, hex_current.id)
     await _place_ship(db_session, game.id, None, hex_current.id, is_ancient=True)
 
-    with pytest.raises(ValueError, match="not adjacent"):
+    with pytest.raises(ValueError, match="not wormhole-connected"):
         await retreat_ship(
             game_id=game.id,
             player_id=player_a.id,
@@ -692,8 +701,11 @@ async def test_retreat_ship_non_adjacent_rejected(db_session: AsyncSession):
 async def test_retreat_ship_enemy_in_target_rejected(db_session: AsyncSession):
     game, player_a, player_b = await _create_game_and_players(db_session, "retreat3")
 
+    # (0,0)→(1,0) is direction 0, opposite is 3
     hex_current = await _create_hex(db_session, game.id, 0, 0)
     hex_target = await _create_hex(db_session, game.id, 1, 0)
+    await _create_system(db_session, hex_current.id, [0])
+    await _create_system(db_session, hex_target.id, [3])
 
     ship = await _place_ship(db_session, game.id, player_a.id, hex_current.id)
     # Enemies on both hexes
@@ -713,8 +725,11 @@ async def test_retreat_ship_enemy_in_target_rejected(db_session: AsyncSession):
 async def test_retreat_ship_no_enemy_in_current_rejected(db_session: AsyncSession):
     game, player_a, player_b = await _create_game_and_players(db_session, "retreat4")
 
+    # (0,0)→(1,0) is direction 0, opposite is 3
     hex_current = await _create_hex(db_session, game.id, 0, 0)
     hex_target = await _create_hex(db_session, game.id, 1, 0)
+    await _create_system(db_session, hex_current.id, [0])
+    await _create_system(db_session, hex_target.id, [3])
 
     ship = await _place_ship(db_session, game.id, player_a.id, hex_current.id)
     # No enemies in current hex — retreat is meaningless

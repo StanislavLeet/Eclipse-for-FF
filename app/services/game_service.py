@@ -13,8 +13,7 @@ from app.models.game_invite import GameInvite
 from app.models.player import Player, Species
 from app.models.user import User
 from app.models.player_technology import PlayerTechnology
-from app.services.exploration_service import initialize_discovery_deck
-from app.services.discovery_service import initialize_reputation_deck
+from app.services.discovery_service import initialize_discovery_deck, initialize_reputation_deck
 from app.services.map_generator import generate_map
 from app.services.research_service import initialize_tech_market
 from app.services.resource_service import create_player_resources

@@ -46,6 +46,7 @@ from app.models.hex_tile import HexTile
 from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
 from app.services.diplomacy_service import are_in_active_diplomacy
+from app.services.movement_service import are_hexes_wormhole_connected
 
 MAX_COMBAT_ROUNDS = 10
 
@@ -455,7 +456,10 @@ async def attack_population_in_hex(
                 )
                 resources = res_result.scalar_one_or_none()
                 if resources is None:
-                    # Cannot safely remove a cube with no matching supply record.
+                    # No supply record — remove the cube from the board anyway
+                    # since it was hit; supply restoration is not possible.
+                    await db.delete(target_cube)
+                    cubes_killed += 1
                     cube_idx += 1
                     continue
                 cubes = dict(resources.population_cubes)
@@ -906,16 +910,18 @@ async def _apply_combat_results(
     b_survivors_exist = any(s.current_hp > 0 for s in side_b_stats)
 
     # Award reputation tiles to surviving side_a players for kills.
-    # Tiles are split evenly among alliance members (floor division) to avoid
-    # depleting the deck when multiple players fought on the same side.
+    # Split evenly; any remainder goes to the player with the lowest ID.
     if a_survivors_exist and side_a_player_ids:
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
         if tiles_to_draw > 0:
-            tiles_per_player = tiles_to_draw // len(side_a_player_ids)
-            if tiles_per_player > 0:
-                for player_id in sorted(side_a_player_ids):
-                    await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
+            sorted_a = sorted(side_a_player_ids)
+            tiles_per_player = tiles_to_draw // len(sorted_a)
+            remainder = tiles_to_draw % len(sorted_a)
+            for i, player_id in enumerate(sorted_a):
+                count = tiles_per_player + (1 if i < remainder else 0)
+                if count > 0:
+                    await draw_reputation_tiles(db, game_id, player_id, count)
 
     # Award reputation tiles to surviving side_b players for kills.
     if b_survivors_exist:
@@ -924,10 +930,13 @@ async def _apply_combat_results(
             killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
             tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
             if tiles_to_draw > 0:
-                tiles_per_player = tiles_to_draw // len(side_b_player_ids)
-                if tiles_per_player > 0:
-                    for player_id in sorted(side_b_player_ids):
-                        await draw_reputation_tiles(db, game_id, player_id, tiles_per_player)
+                sorted_b = sorted(side_b_player_ids)
+                tiles_per_player = tiles_to_draw // len(sorted_b)
+                remainder = tiles_to_draw % len(sorted_b)
+                for i, player_id in enumerate(sorted_b):
+                    count = tiles_per_player + (1 if i < remainder else 0)
+                    if count > 0:
+                        await draw_reputation_tiles(db, game_id, player_id, count)
 
     # Update HP and destroy ships
     for stats in side_a_stats + side_b_stats:
@@ -1015,11 +1024,10 @@ async def retreat_ship(
     if target_hex is None:
         raise ValueError(f"Target hex {target_hex_id} not found in game {game_id}")
 
-    # Validate adjacency
-    neighbors = _hex_neighbors(current_hex.q, current_hex.r)
-    if (target_hex.q, target_hex.r) not in neighbors:
+    # Validate wormhole connectivity (same check used by move/explore)
+    if not await are_hexes_wormhole_connected(db, current_hex, target_hex):
         raise ValueError(
-            f"Target hex ({target_hex.q}, {target_hex.r}) is not adjacent to "
+            f"Target hex ({target_hex.q}, {target_hex.r}) is not wormhole-connected to "
             f"current hex ({current_hex.q}, {current_hex.r})"
         )
 
