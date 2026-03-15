@@ -1,9 +1,8 @@
 """Static definitions for Eclipse: Second Dawn reputation tiles.
 
 Reputation tiles are drawn as rewards for combat victories:
-  - Defeating Ancients or Guardians: draw 1 reputation tile per ship destroyed
-  - Defeating another player's ships: draw reputation tiles as specified by the
-    combat phase rules
+  - Defeating Ancients, Guardians, or GCDS: draw 2 reputation tiles per ship destroyed
+  - Defeating another player's ships: draw 1 reputation tile per ship destroyed
 
 At game end, each player reveals their reputation tiles and scores their VP values.
 Reputation tiles are held face-down during the game (hidden from other players).

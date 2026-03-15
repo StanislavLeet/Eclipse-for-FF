@@ -199,9 +199,11 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
   "player_a_id": 1,
   "player_b_id": 2,
   "status": "active",
-  "proposed_round": 2,
-  "accepted_round": 2,
-  "broken_round": null,
+  "proposer_player_id": 1,
+  "proposed_at_round": 2,
+  "accepted_at_round": 2,
+  "broken_by_player_id": null,
+  "broken_at_round": null,
   "traitor_player_id": null
 }
 ```
@@ -242,8 +244,8 @@ Interactive docs are available at runtime: `GET /docs` (Swagger UI) and `GET /re
 The frontend (`frontend/`) consumes the following key patterns:
 
 - Map tiles: `GET /games/{id}/map` → array of `HexTileResponse`. Use `q`, `r` for axial coordinates; `rotation` for wormhole rendering.
-- Turn state: `GET /turns/{id}/turn-state` → `TurnStateResponse`. Use `is_active_turn` to determine if the local player can act.
-- Action submission: `POST /turns/{id}/action` with `{action_type, payload}`. On success returns the created `GameAction`; on failure returns `400` with `detail` string.
-- Combat logs: `GET /combat/{id}/combat/logs` → array of log entries with `round`, `sector_hex_id`, `attacker_player_id`, `defender_player_id`, `outcome`, `reputation_tiles_drawn`.
+- Turn state: `GET /games/{id}/turn-state` → `TurnStateResponse`. Use `is_active_turn` to determine if the local player can act.
+- Action submission: `POST /games/{id}/action` with `{action_type, payload}`. On success returns the created `GameAction`; on failure returns `400` with `detail` string.
+- Combat logs: `GET /games/{game_id}/combat/logs` → array of log entries with `round`, `hex_tile_id`, `attacker_player_id`, `defender_player_id`, `outcome`, `reputation_tiles_drawn`.
 - Diplomacy panel: `GET /games/{id}/diplomacy` → array of `RelationOut`. Filter by current player id on client.
-- Scores panel: `GET /games/{id}/scores` → `ScoresResponse`. Available during active game for live VP tracking; `is_final: true` after game ends.
+- Scores panel: `GET /games/{id}/scores` → `ScoresResponse`. Available during active game for live VP tracking; check `game_status == "finished"` to detect a completed game.

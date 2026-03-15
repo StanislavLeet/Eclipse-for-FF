@@ -80,7 +80,7 @@ async def advance_game_phase(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Advance a non-activation phase (combat/upkeep) to the next phase.
+    """Advance a non-action phase (combat/upkeep) to the next phase.
     Only the game host can call this."""
     game = await _get_active_game_or_404(db, game_id)
     if game.host_user_id != current_user.id:

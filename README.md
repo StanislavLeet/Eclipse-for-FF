@@ -31,6 +31,8 @@ python3.11 -m venv venv
 source venv/bin/activate
 ```
 
+> **Note for Claude Code:** Do not activate the venv. Always invoke tools via their full path, e.g. `venv/bin/pytest`, `venv/bin/ruff`. See `CLAUDE.md` for details.
+
 ### 2. Install dependencies
 
 ```bash
