@@ -84,38 +84,38 @@ class CombatShipStats:
 
 def _ancient_interceptor_stats(ship: Ship) -> CombatShipStats:
     """Stats for a generic ancient interceptor-class ship."""
-    computer_accuracy = 2
-    base_initiative = 2
+    bp = NPC_BLUEPRINTS["ancient_cruiser"]
+    computer_accuracy = bp.computer_bonus
     return CombatShipStats(
         ship_id=ship.id,
         player_id=None,
         ship_type=ship.ship_type,
-        max_hp=ship.hp_remaining,
+        max_hp=bp.base_hull,
         current_hp=ship.hp_remaining,
-        initiative=base_initiative + computer_accuracy,
+        initiative=bp.initiative + computer_accuracy,
         computer_accuracy=computer_accuracy,
-        shield_value=1,
-        weapons=[WeaponShot("cannon", 2, False)],
+        shield_value=bp.shield_bonus,
+        weapons=[WeaponShot("cannon", 2, False) for _ in bp.cannons],
         is_ancient=True,
     )
 
 
 def _gcds_stats(ship: Ship) -> CombatShipStats:
     """Stats for the Galactic Center Defense System — a powerful guardian."""
-    computer_accuracy = 2
-    base_initiative = 2
+    bp = NPC_BLUEPRINTS["gcds"]
+    computer_accuracy = bp.computer_bonus
     return CombatShipStats(
         ship_id=ship.id,
         player_id=None,
         ship_type="gcds",
-        max_hp=NPC_BLUEPRINTS["gcds"].base_hull,
+        max_hp=bp.base_hull,
         current_hp=ship.hp_remaining,
-        initiative=base_initiative + computer_accuracy,
+        initiative=bp.initiative + computer_accuracy,
         computer_accuracy=computer_accuracy,
-        shield_value=3,
+        shield_value=bp.shield_bonus,
         weapons=[
-            WeaponShot("cannon", 4, False),
-            WeaponShot("cannon", 4, False),
+            *[WeaponShot("missile", 4, True) for _ in bp.missiles],
+            *[WeaponShot("cannon", 2, False) for _ in bp.cannons],
         ],
         is_ancient=True,
     )
@@ -805,7 +805,8 @@ async def _resolve_combat_at_hex(
         if hostile_a is None:
             break  # All remaining pairs are in active diplomacy; no combat possible
 
-        assert hostile_b is not None  # hostile_a and hostile_b are always set together
+        if hostile_b is None:
+            raise RuntimeError("hostile_a was set without hostile_b; search loop invariant violated")  # pragma: no cover
         pid_a, pid_b = hostile_a, hostile_b
         ships_a = player_ships.get(pid_a, [])
         ships_b = player_ships.get(pid_b, [])
@@ -939,12 +940,12 @@ async def _apply_combat_results(
     ship_map = {s.id: s for s in side_a_ships + side_b_ships}
 
     side_a_player_ids = {s.player_id for s in side_a_stats if s.player_id is not None}
-    a_survivors_exist = any(s.current_hp > 0 for s in side_a_stats)
-    b_survivors_exist = any(s.current_hp > 0 for s in side_b_stats)
+    side_b_player_ids = {s.player_id for s in side_b_stats if s.player_id is not None}
 
-    # Award reputation tiles to surviving side_a players for kills.
+    # Award reputation tiles for each ship destroyed, regardless of battle outcome.
+    # In a draw both sides still earn tiles for the ships they destroyed.
     # Split evenly; any remainder goes to the player with the lowest ID.
-    if a_survivors_exist and side_a_player_ids:
+    if side_a_player_ids:
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
         if tiles_to_draw > 0:
@@ -956,20 +957,17 @@ async def _apply_combat_results(
                 if count > 0:
                     await draw_reputation_tiles(db, game_id, player_id, count)
 
-    # Award reputation tiles to surviving side_b players for kills.
-    if b_survivors_exist:
-        side_b_player_ids = {s.player_id for s in side_b_stats if s.player_id is not None}
-        if side_b_player_ids:
-            killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
-            tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
-            if tiles_to_draw > 0:
-                sorted_b = sorted(side_b_player_ids)
-                tiles_per_player = tiles_to_draw // len(sorted_b)
-                remainder = tiles_to_draw % len(sorted_b)
-                for i, player_id in enumerate(sorted_b):
-                    count = tiles_per_player + (1 if i < remainder else 0)
-                    if count > 0:
-                        await draw_reputation_tiles(db, game_id, player_id, count)
+    if side_b_player_ids:
+        killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
+        tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
+        if tiles_to_draw > 0:
+            sorted_b = sorted(side_b_player_ids)
+            tiles_per_player = tiles_to_draw // len(sorted_b)
+            remainder = tiles_to_draw % len(sorted_b)
+            for i, player_id in enumerate(sorted_b):
+                count = tiles_per_player + (1 if i < remainder else 0)
+                if count > 0:
+                    await draw_reputation_tiles(db, game_id, player_id, count)
 
     # Update HP and destroy ships
     for stats in side_a_stats + side_b_stats:

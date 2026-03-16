@@ -14,28 +14,6 @@ def _canonical(a: int, b: int) -> tuple[int, int]:
     return (a, b) if a < b else (b, a)
 
 
-async def _count_active_relations(
-    game_id: int, player_id: int, db: AsyncSession
-) -> int:
-    """Return the number of active (accepted) relations involving a player.
-
-    Pending relations are not counted so that unaccepted proposals do not
-    consume ambassador slots — ambassadors are only exchanged on acceptance.
-    """
-    result = await db.execute(
-        select(DiplomaticRelation).where(
-            DiplomaticRelation.game_id == game_id,
-            or_(
-                DiplomaticRelation.player_a_id == player_id,
-                DiplomaticRelation.player_b_id == player_id,
-            ),
-            DiplomaticRelation.status == "active",
-        )
-    )
-    return len(list(result.scalars().all()))
-
-
-
 async def _get_existing(
     game_id: int, player_a_id: int, player_b_id: int, db: AsyncSession
 ) -> DiplomaticRelation | None:
@@ -75,12 +53,12 @@ async def propose_diplomacy(
             f"{proposer_id} and {target_id}"
         )
 
-    proposer_count = await _count_active_relations(game_id, proposer_id, db)
+    proposer_count = await count_ambassadors_held(game_id, proposer_id, db)
     if proposer_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
-    target_count = await _count_active_relations(game_id, target_id, db)
+    target_count = await count_ambassadors_held(game_id, target_id, db)
     if target_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {target_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
@@ -95,11 +73,11 @@ async def propose_diplomacy(
         proposer_player_id=proposer_id,
         proposed_at_round=round_number,
     )
-    db.add(relation)
     try:
-        await db.flush()
+        async with db.begin_nested():
+            db.add(relation)
+            await db.flush()
     except IntegrityError:
-        await db.rollback()
         raise ValueError(
             f"A relation already exists between players {proposer_id} and {target_id}"
         )
@@ -145,12 +123,12 @@ async def accept_diplomacy(
     # Re-check ambassador capacity at acceptance time to prevent races where
     # multiple pending proposals are all accepted before any activates.
     proposer_id = relation.proposer_player_id
-    accepter_count = await _count_active_relations(game_id, accepter_id, db)
+    accepter_count = await count_ambassadors_held(game_id, accepter_id, db)
     if accepter_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {accepter_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
-    proposer_count = await _count_active_relations(game_id, proposer_id, db)
+    proposer_count = await count_ambassadors_held(game_id, proposer_id, db)
     if proposer_count >= AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"

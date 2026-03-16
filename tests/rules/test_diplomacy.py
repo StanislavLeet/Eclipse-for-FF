@@ -179,6 +179,8 @@ async def test_break_sets_status_and_traitor(db_session: AsyncSession):
     assert broken.broken_by_player_id == p1.id
     assert broken.traitor_player_id == p1.id
     assert broken.broken_at_round == 3
+    await db_session.refresh(p1)
+    assert p1.traitor_token is True
 
 
 async def test_break_pending_relation(db_session: AsyncSession):
@@ -367,3 +369,52 @@ async def test_diplomacy_vp_excludes_broken(db_session: AsyncSession):
 
     vp = await get_diplomacy_vp(game.id, p1.id, db_session)
     assert vp == 0
+
+
+async def test_propose_beyond_ambassador_limit_raises(db_session: AsyncSession):
+    """A player who has reached AMBASSADORS_PER_PLAYER active relations cannot propose more."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    u4 = await _make_user(db_session, "dave")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+    p4 = await _make_player(db_session, game.id, u4.id, 4)
+
+    # Fill p1's ambassador slots (AMBASSADORS_PER_PLAYER == 2)
+    r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
+    r13 = await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p3.id, r13.id, round_number=1, db=db_session)
+
+    # p1 now has 2 active relations; a third proposal must be rejected
+    with pytest.raises(ValueError, match="ambassador"):
+        await propose_diplomacy(game.id, p1.id, p4.id, round_number=1, db=db_session)
+
+
+async def test_accept_beyond_ambassador_limit_raises(db_session: AsyncSession):
+    """A player who has reached AMBASSADORS_PER_PLAYER active relations cannot accept more."""
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    u3 = await _make_user(db_session, "carol")
+    u4 = await _make_user(db_session, "dave")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+    p3 = await _make_player(db_session, game.id, u3.id, 3)
+    p4 = await _make_player(db_session, game.id, u4.id, 4)
+
+    # p4 proposes to p1 while p1 still has capacity (0 active relations)
+    r14 = await propose_diplomacy(game.id, p4.id, p1.id, round_number=1, db=db_session)
+
+    # Fill p1's ambassador slots via two other active relations
+    r12 = await propose_diplomacy(game.id, p2.id, p1.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p1.id, r12.id, round_number=1, db=db_session)
+    r13 = await propose_diplomacy(game.id, p3.id, p1.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p1.id, r13.id, round_number=1, db=db_session)
+
+    # p1 now at capacity; accepting p4's pending proposal must be rejected
+    with pytest.raises(ValueError, match="ambassador"):
+        await accept_diplomacy(game.id, p1.id, r14.id, round_number=1, db=db_session)

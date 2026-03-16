@@ -429,11 +429,11 @@ def _fake_ship(ship_id, player_id, ship_type, hp, is_ancient=True, game_id=1, he
 
 
 def test_gcds_stats_has_high_shield():
-    """GCDS should have shield_value=3 per spec."""
+    """GCDS should have shield_value=2 per npc_blueprints definition."""
     gcds_ship = _fake_ship(99, None, "gcds", 2)
 
     stats = _gcds_stats(gcds_ship)
-    assert stats.shield_value == 3
+    assert stats.shield_value == 2
     assert stats.is_ancient is True
     assert len(stats.weapons) >= 1
 

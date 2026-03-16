@@ -20,6 +20,12 @@ async def _get_user_email(db: AsyncSession, user_id: int) -> str | None:
     return user.email if user else None
 
 
+async def _get_username(db: AsyncSession, user_id: int) -> str:
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    return user.username if user else f"player:{user_id}"
+
+
 def _game_link(game: Game) -> str:
     return f"{settings.base_url}/games/{game.id}"
 
@@ -80,10 +86,11 @@ async def notify_diplomacy_proposed(
         logger.warning("No email found for player %s (user_id=%s)", target.id, target.user_id)
         return
 
+    proposer_name = await _get_username(db, proposer.user_id)
     subject = f"Eclipse: Diplomacy proposed in '{game.name}'"
     body = (
         f"Hello!\n\n"
-        f"Player {proposer.id} has proposed a diplomatic agreement with you in '{game.name}'.\n"
+        f"Player {proposer_name} has proposed a diplomatic agreement with you in '{game.name}'.\n"
         f"Round: {game.current_round}\n\n"
         f"Accept or decline here: {_game_link(game)}\n\n"
         f"Good luck!\n"
@@ -103,10 +110,11 @@ async def notify_diplomacy_broken(
         logger.warning("No email found for player %s (user_id=%s)", other.id, other.user_id)
         return
 
+    breaker_name = await _get_username(db, breaker.user_id)
     subject = f"Eclipse: Diplomacy broken in '{game.name}'"
     body = (
         f"Hello!\n\n"
-        f"Player {breaker.id} has broken the diplomatic agreement with you in '{game.name}'.\n"
+        f"Player {breaker_name} has broken the diplomatic agreement with you in '{game.name}'.\n"
         f"Round: {game.current_round}\n\n"
         f"Click here to view the game: {_game_link(game)}\n\n"
         f"Good luck!\n"
