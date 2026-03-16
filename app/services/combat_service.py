@@ -847,7 +847,18 @@ async def _resolve_combat_at_hex(
     final_player_ships = list(result.scalars().all())
     surviving_player_ids = {s.player_id for s in final_player_ships if s.player_id}
 
-    if len(surviving_player_ids) == 1:
+    # Do not claim the sector if NPC defenders (Ancients/GCDS) are still alive.
+    # Destroyed NPCs have hex_tile_id=None; surviving ones remain on the hex.
+    npc_result = await db.execute(
+        select(Ship).where(
+            Ship.game_id == game_id,
+            Ship.hex_tile_id == hex_tile_id,
+            Ship.is_ancient == True,  # noqa: E712
+        )
+    )
+    surviving_npc_ships = list(npc_result.scalars().all())
+
+    if len(surviving_player_ids) == 1 and not surviving_npc_ships:
         winner_player_id = next(iter(surviving_player_ids))
         winner_ship_objs = [s for s in final_player_ships if s.player_id == winner_player_id]
         winner_stats = [await get_ship_combat_stats(s, db) for s in winner_ship_objs]

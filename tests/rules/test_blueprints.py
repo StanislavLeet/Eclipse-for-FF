@@ -418,7 +418,7 @@ class TestNPCShipPlacement:
         )
         assert len(ships) == 1
         assert ships[0].npc_type == "guardian"
-        assert ships[0].is_ancient is False
+        assert ships[0].is_ancient is True  # all NPC ships have is_ancient=True (NPC sentinel)
 
     async def test_place_gcds_creates_ship_with_high_hp(self, db_session: AsyncSession):
         from app.services.ship_service import place_npc_ships

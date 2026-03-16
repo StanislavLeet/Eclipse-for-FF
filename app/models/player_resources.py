@@ -15,7 +15,10 @@ class PlayerResources(Base):
     # Population cubes in player supply (not yet placed on planets).
     # Keys match planet resource types: "money", "science", "materials".
     population_cubes: Mapped[dict] = mapped_column(
-        JSON, default=lambda: {"money": 3, "science": 3, "materials": 3}, nullable=False
+        JSON,
+        default=lambda: {"money": 3, "science": 3, "materials": 3},
+        server_default='{"money": 3, "science": 3, "materials": 3}',
+        nullable=False,
     )
     tradespheres: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Colony ship tokens in reserve (available for colonization actions).

@@ -331,12 +331,14 @@ async def place_starting_ships(player: Player, game_id: int, db: AsyncSession) -
     Called from game_service.start_game for every player.
     Supports both the legacy species path and the rules-accurate faction_id path.
     """
-    if player.species is not None:
+    if player.species is not None and player.faction_id is None:
+        # Legacy species path: use per-species starting fleet
         from app.data.species import get_species
         species_data = get_species(player.species)
         starting_ships = species_data.starting_ships
     else:
-        # All factions start with 2 interceptors (rules-accurate default)
+        # Faction path (or both set): faction_id takes priority.
+        # All factions start with 2 interceptors (rules-accurate default).
         starting_ships = {"interceptor": 2}
 
     homeworld_hex_id = await find_player_homeworld(player.id, game_id, db)
@@ -391,7 +393,7 @@ async def place_npc_ships(
             ship_type=npc_bp.npc_id,  # e.g. "ancient_cruiser", "guardian", "gcds"
             hex_tile_id=hex_tile_id,
             hp_remaining=npc_bp.base_hull,
-            is_ancient=(npc_bp.npc_type == "ancient"),
+            is_ancient=True,  # all NPC ships use is_ancient=True (consistent with map_generator)
             npc_type=npc_bp.npc_type,
         )
         db.add(ship)
