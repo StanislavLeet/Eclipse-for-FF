@@ -23,6 +23,8 @@ class ActionType(str, enum.Enum):
 
 
 # The primary action types that have cost tracks (Pass and free sub-actions are excluded).
+# place_orbital, place_monolith, and withdraw_influence are sub-actions performed as
+# part of other actions; they carry no independent escalating disc cost.
 COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.explore,
     ActionType.influence,
@@ -31,9 +33,6 @@ COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.move,
     ActionType.upgrade,
     ActionType.colonize,
-    ActionType.place_orbital,
-    ActionType.place_monolith,
-    ActionType.withdraw_influence,
 })
 
 

@@ -942,10 +942,16 @@ async def _apply_combat_results(
     side_a_player_ids = {s.player_id for s in side_a_stats if s.player_id is not None}
     side_b_player_ids = {s.player_id for s in side_b_stats if s.player_id is not None}
 
-    # Award reputation tiles for each ship destroyed, regardless of battle outcome.
-    # In a draw both sides still earn tiles for the ships they destroyed.
+    # Reputation tiles are awarded only to the winning side (rules: "winning a battle
+    # draws reputation tiles").  In a draw (both sides survive max rounds or both
+    # eliminated simultaneously) neither side earns tiles.
+    a_survivors = [s for s in side_a_stats if s.current_hp > 0]
+    b_survivors = [s for s in side_b_stats if s.current_hp > 0]
+    a_won = bool(a_survivors) and not bool(b_survivors)
+    b_won = bool(b_survivors) and not bool(a_survivors)
+
     # Split evenly; any remainder goes to the player with the lowest ID.
-    if side_a_player_ids:
+    if side_a_player_ids and a_won:
         killed_from_b = [s for s in side_b_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_b)
         if tiles_to_draw > 0:
@@ -957,7 +963,7 @@ async def _apply_combat_results(
                 if count > 0:
                     await draw_reputation_tiles(db, game_id, player_id, count)
 
-    if side_b_player_ids:
+    if side_b_player_ids and b_won:
         killed_from_a = [s for s in side_a_stats if s.current_hp <= 0]
         tiles_to_draw = count_reputation_tiles_for_kills(killed_from_a)
         if tiles_to_draw > 0:
