@@ -230,7 +230,7 @@ async def determine_winner(
         return contenders[0]
 
     # Tiebreaker: most money
-    best_money = -1
+    best_money = 0
     winner = contenders[0]
     for player in contenders:
         res_result = await db.execute(

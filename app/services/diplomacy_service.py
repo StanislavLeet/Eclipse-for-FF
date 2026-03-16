@@ -99,10 +99,12 @@ async def accept_diplomacy(
     - Either party has already reached the ambassador limit
     """
     result = await db.execute(
-        select(DiplomaticRelation).where(
+        select(DiplomaticRelation)
+        .where(
             DiplomaticRelation.id == relation_id,
             DiplomaticRelation.game_id == game_id,
         )
+        .with_for_update()
     )
     relation = result.scalar_one_or_none()
     if relation is None:

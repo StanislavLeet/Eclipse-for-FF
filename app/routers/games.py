@@ -490,13 +490,17 @@ async def get_game_scores(
     player = await get_player_in_game(db, game_id, current_user.id)
     if player is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a player in this game")
-    from app.services.victory_service import get_scores
+    from app.services.victory_service import determine_winner, get_scores
     standings = await get_scores(db, game_id)
 
-    # Determine winner_player_id for finished games
+    # Determine winner_player_id for finished games using the canonical tiebreaker
     winner_player_id: int | None = None
     if game.status == GameStatus.finished and standings:
-        winner_player_id = standings[0]["player_id"]
+        from app.models.player import Player
+        players_result = await db.execute(select(Player).where(Player.game_id == game_id))
+        all_players = list(players_result.scalars().all())
+        winner = await determine_winner(db, all_players)
+        winner_player_id = winner.id if winner else None
 
     player_scores = [
         PlayerScoreResponse(

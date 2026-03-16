@@ -241,9 +241,9 @@ async def submit_action(
     validate_action(game, locked_player, action_type)
 
     # Calculate and deduct escalating influence-disc cost
-    cost = get_action_cost(player, action_type)
+    cost = get_action_cost(locked_player, action_type)
     if cost > 0:
-        await _deduct_influence_discs(player.id, cost, db)
+        await _deduct_influence_discs(locked_player.id, cost, db)
 
     # Execute action-type-specific logic
     if action_type == ActionType.build:
@@ -252,7 +252,7 @@ async def submit_action(
         await validate_and_deduct_build_cost(player.id, payload["ship_type"], db)
         await build_ship(player.id, game.id, payload["ship_type"], db)
 
-    if action_type == ActionType.upgrade:
+    elif action_type == ActionType.upgrade:
         if not payload or "ship_type" not in payload or "slots" not in payload:
             raise ValueError("UPGRADE action requires 'ship_type' and 'slots' in payload")
         owned_tech_ids = await get_player_tech_ids(player.id, db)
@@ -264,7 +264,7 @@ async def submit_action(
             db=db,
         )
 
-    if action_type == ActionType.research:
+    elif action_type == ActionType.research:
         if not payload or "tech_id" not in payload:
             raise ValueError("RESEARCH action requires 'tech_id' in payload")
         from app.services.research_service import apply_research
@@ -276,7 +276,7 @@ async def submit_action(
             game_id=game.id,
         )
 
-    if action_type == ActionType.move:
+    elif action_type == ActionType.move:
         if not payload or "ship_id" not in payload or "path" not in payload:
             raise ValueError("MOVE action requires 'ship_id' and 'path' in payload")
         from app.services.movement_service import validate_and_execute_move
@@ -288,7 +288,7 @@ async def submit_action(
             path_hex_ids=payload["path"],
         )
 
-    if action_type == ActionType.explore:
+    elif action_type == ActionType.explore:
         if not payload or "ship_id" not in payload or "target_hex_id" not in payload:
             raise ValueError("EXPLORE action requires 'ship_id' and 'target_hex_id' in payload")
         from app.services.exploration_service import execute_explore
@@ -301,7 +301,7 @@ async def submit_action(
             rotation=payload.get("rotation"),
         )
 
-    if action_type == ActionType.influence:
+    elif action_type == ActionType.influence:
         if not payload or "hex_tile_id" not in payload:
             raise ValueError("INFLUENCE action requires 'hex_tile_id' in payload")
         from app.services.exploration_service import execute_influence
@@ -313,7 +313,7 @@ async def submit_action(
             planet_slot=payload.get("planet_slot"),
         )
 
-    if action_type == ActionType.colonize:
+    elif action_type == ActionType.colonize:
         if not payload or "hex_tile_id" not in payload or "planet_slot" not in payload:
             raise ValueError("COLONIZE action requires 'hex_tile_id' and 'planet_slot' in payload")
         from app.services.colony_service import execute_colonize
@@ -325,7 +325,7 @@ async def submit_action(
             planet_slot=payload["planet_slot"],
         )
 
-    if action_type == ActionType.place_orbital:
+    elif action_type == ActionType.place_orbital:
         if not payload or "hex_tile_id" not in payload:
             raise ValueError("PLACE_ORBITAL action requires 'hex_tile_id' in payload")
         from app.services.colony_service import execute_place_orbital
@@ -336,7 +336,7 @@ async def submit_action(
             hex_tile_id=payload["hex_tile_id"],
         )
 
-    if action_type == ActionType.place_monolith:
+    elif action_type == ActionType.place_monolith:
         if not payload or "hex_tile_id" not in payload:
             raise ValueError("PLACE_MONOLITH action requires 'hex_tile_id' in payload")
         from app.services.colony_service import execute_place_monolith
@@ -347,7 +347,7 @@ async def submit_action(
             hex_tile_id=payload["hex_tile_id"],
         )
 
-    if action_type == ActionType.withdraw_influence:
+    elif action_type == ActionType.withdraw_influence:
         if not payload or "hex_tile_id" not in payload:
             raise ValueError("WITHDRAW_INFLUENCE action requires 'hex_tile_id' in payload")
         from app.services.colony_service import execute_withdraw_influence
@@ -374,15 +374,15 @@ async def submit_action(
     db.add(action)
 
     # Update action cost tracking and token state
-    _update_action_counts(player, action_type)
+    _update_action_counts(locked_player, action_type)
 
     if action_type == ActionType.pass_action:
-        player.has_passed = True
-        player.action_token_state = ActionTokenState.passed
+        locked_player.has_passed = True
+        locked_player.action_token_state = ActionTokenState.passed
     else:
-        player.action_token_state = ActionTokenState.action
+        locked_player.action_token_state = ActionTokenState.action
 
-    await _advance_turn(db, game, player)
+    await _advance_turn(db, game, locked_player)
 
     await db.commit()
     await db.refresh(action)
