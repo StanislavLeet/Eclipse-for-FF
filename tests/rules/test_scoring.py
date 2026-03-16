@@ -364,6 +364,7 @@ async def test_structure_vp_multiple_structures(db_session: AsyncSession):
 
 
 async def test_tech_vp_monolith(db_session: AsyncSession):
+    # monolith tech has no vp effect — VP comes from placed structures via calculate_structure_vp
     user = await _make_user(db_session)
     game = await _make_game(db_session)
     player = await _make_player(db_session, game.id, user.id)
@@ -371,7 +372,7 @@ async def test_tech_vp_monolith(db_session: AsyncSession):
     await db_session.flush()
 
     vp = await calculate_tech_vp(db_session, player.id)
-    assert vp == 2
+    assert vp == 0
 
 
 async def test_tech_vp_no_vp_tech(db_session: AsyncSession):
@@ -474,15 +475,15 @@ async def test_final_vp_combines_all_sources(db_session: AsyncSession):
     players = await calculate_final_vp(db_session, game)
     await db_session.refresh(p1)
 
-    assert p1.vp_count == 10  # 2+2+1+2+2+1
+    assert p1.vp_count == 8  # 2+2+1+2+0+1 (monolith tech has no vp effect; VP from structure)
     bd = p1.score_breakdown
     assert bd["sector"] == 2
     assert bd["reputation"] == 2
     assert bd["discovery"] == 1
     assert bd["structure"] == 2
-    assert bd["tech"] == 2
+    assert bd["tech"] == 0
     assert bd["diplomacy"] == 1
-    assert bd["total"] == 10
+    assert bd["total"] == 8
     # sorted by vp desc, p1 should be first
     assert players[0].id == p1.id
 

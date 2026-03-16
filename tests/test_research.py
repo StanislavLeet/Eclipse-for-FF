@@ -189,9 +189,13 @@ class TestTechnologyDefinitions:
                     f"Tech '{tech.tech_id}' references unknown prereq '{prereq_id}'"
                 )
 
-    def test_all_techs_have_at_least_one_effect(self):
+    def test_all_researchable_techs_have_at_least_one_effect(self):
+        # Ancient techs (can_research=False) may have no TechEffect entries because
+        # their mechanical benefit is encoded elsewhere (e.g. monolith unlocks structure
+        # placement; the VP comes from the placed structure, not a TechEffect).
         for tech in list_technologies():
-            assert len(tech.effects) >= 1, f"Tech '{tech.tech_id}' has no effects"
+            if tech.can_research:
+                assert len(tech.effects) >= 1, f"Tech '{tech.tech_id}' has no effects"
 
     def test_base_costs_are_non_negative(self):
         for tech in list_technologies():

@@ -310,7 +310,9 @@ async def test_are_in_active_diplomacy_after_break_is_false(db_session: AsyncSes
 # ---------------------------------------------------------------------------
 
 
-async def test_count_ambassadors_held_active_only(db_session: AsyncSession):
+async def test_count_ambassadors_held_includes_pending(db_session: AsyncSession):
+    # Pending relations count against the ambassador limit to prevent limit bypass
+    # via simultaneous proposals that get accepted before any count check fires.
     u1 = await _make_user(db_session, "alice")
     u2 = await _make_user(db_session, "bob")
     u3 = await _make_user(db_session, "carol")
@@ -322,11 +324,11 @@ async def test_count_ambassadors_held_active_only(db_session: AsyncSession):
     # Active relation with p2
     r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
     await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
-    # Pending relation with p3 (not active)
+    # Pending relation with p3 (not yet accepted)
     await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
 
     count = await count_ambassadors_held(game.id, p1.id, db_session)
-    assert count == 1  # Only the active relation with p2
+    assert count == 2  # active relation with p2 + pending relation with p3
 
 
 async def test_get_diplomacy_vp(db_session: AsyncSession):
@@ -395,7 +397,14 @@ async def test_propose_beyond_ambassador_limit_raises(db_session: AsyncSession):
 
 
 async def test_accept_beyond_ambassador_limit_raises(db_session: AsyncSession):
-    """A player who has reached AMBASSADORS_PER_PLAYER active relations cannot accept more."""
+    """Accepting a relation that would push a player past AMBASSADORS_PER_PLAYER is rejected.
+
+    The pending-relation count now prevents the normal API path from creating this
+    scenario, but we simulate it via direct DB insertion to verify the acceptance
+    guard still works as a last-resort safety net.
+    """
+    from app.models.diplomacy import DiplomaticRelation
+
     u1 = await _make_user(db_session, "alice")
     u2 = await _make_user(db_session, "bob")
     u3 = await _make_user(db_session, "carol")
@@ -406,15 +415,25 @@ async def test_accept_beyond_ambassador_limit_raises(db_session: AsyncSession):
     p3 = await _make_player(db_session, game.id, u3.id, 3)
     p4 = await _make_player(db_session, game.id, u4.id, 4)
 
-    # p4 proposes to p1 while p1 still has capacity (0 active relations)
-    r14 = await propose_diplomacy(game.id, p4.id, p1.id, round_number=1, db=db_session)
+    # Fill p1's ambassador slots via two active relations
+    r12 = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r12.id, round_number=1, db=db_session)
+    r13 = await propose_diplomacy(game.id, p1.id, p3.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p3.id, r13.id, round_number=1, db=db_session)
 
-    # Fill p1's ambassador slots via two other active relations
-    r12 = await propose_diplomacy(game.id, p2.id, p1.id, round_number=1, db=db_session)
-    await accept_diplomacy(game.id, p1.id, r12.id, round_number=1, db=db_session)
-    r13 = await propose_diplomacy(game.id, p3.id, p1.id, round_number=1, db=db_session)
-    await accept_diplomacy(game.id, p1.id, r13.id, round_number=1, db=db_session)
+    # Directly insert a 3rd pending relation (simulates a race not possible via the API)
+    lo, hi = (p1.id, p4.id) if p1.id < p4.id else (p4.id, p1.id)
+    extra = DiplomaticRelation(
+        game_id=game.id,
+        player_a_id=lo,
+        player_b_id=hi,
+        status="pending",
+        proposer_player_id=p4.id,
+        proposed_at_round=1,
+    )
+    db_session.add(extra)
+    await db_session.flush()
 
-    # p1 now at capacity; accepting p4's pending proposal must be rejected
+    # p1 now has AMBASSADORS_PER_PLAYER active + 1 pending; acceptance must be rejected
     with pytest.raises(ValueError, match="ambassador"):
-        await accept_diplomacy(game.id, p1.id, r14.id, round_number=1, db=db_session)
+        await accept_diplomacy(game.id, p1.id, extra.id, round_number=1, db=db_session)

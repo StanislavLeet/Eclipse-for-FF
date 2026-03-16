@@ -124,14 +124,16 @@ async def accept_diplomacy(
 
     # Re-check ambassador capacity at acceptance time to prevent races where
     # multiple pending proposals are all accepted before any activates.
+    # Use > (not >=) because the pending relation being accepted is already
+    # counted in the total; transitioning it to active does not change the count.
     proposer_id = relation.proposer_player_id
     accepter_count = await count_ambassadors_held(game_id, accepter_id, db)
-    if accepter_count >= AMBASSADORS_PER_PLAYER:
+    if accepter_count > AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {accepter_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
     proposer_count = await count_ambassadors_held(game_id, proposer_id, db)
-    if proposer_count >= AMBASSADORS_PER_PLAYER:
+    if proposer_count > AMBASSADORS_PER_PLAYER:
         raise ValueError(
             f"Player {proposer_id} has already used all {AMBASSADORS_PER_PLAYER} ambassadors"
         )
@@ -231,8 +233,10 @@ async def are_in_active_diplomacy(
 async def count_ambassadors_held(
     game_id: int, player_id: int, db: AsyncSession
 ) -> int:
-    """Return the number of active relations the player is part of.
+    """Return the number of non-broken relations the player is part of.
 
+    Counts both active and pending relations so that the ambassador limit
+    is enforced correctly when multiple proposals are in flight simultaneously.
     Each active relation means this player holds one ambassador from
     the other party, worth AMBASSADOR_VP VP at end of game.
     """
@@ -243,7 +247,7 @@ async def count_ambassadors_held(
                 DiplomaticRelation.player_a_id == player_id,
                 DiplomaticRelation.player_b_id == player_id,
             ),
-            DiplomaticRelation.status == "active",
+            DiplomaticRelation.status != "broken",
         )
     )
     return len(list(result.scalars().all()))

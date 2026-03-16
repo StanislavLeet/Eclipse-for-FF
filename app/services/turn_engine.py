@@ -249,15 +249,15 @@ async def submit_action(
     if action_type == ActionType.build:
         if not payload or "ship_type" not in payload:
             raise ValueError("BUILD action requires 'ship_type' in payload")
-        await validate_and_deduct_build_cost(player.id, payload["ship_type"], db)
-        await build_ship(player.id, game.id, payload["ship_type"], db)
+        await validate_and_deduct_build_cost(locked_player.id, payload["ship_type"], db)
+        await build_ship(locked_player.id, game.id, payload["ship_type"], db)
 
     elif action_type == ActionType.upgrade:
         if not payload or "ship_type" not in payload or "slots" not in payload:
             raise ValueError("UPGRADE action requires 'ship_type' and 'slots' in payload")
-        owned_tech_ids = await get_player_tech_ids(player.id, db)
+        owned_tech_ids = await get_player_tech_ids(locked_player.id, db)
         await apply_upgrade(
-            player_id=player.id,
+            player_id=locked_player.id,
             ship_type=payload["ship_type"],
             new_slots=payload["slots"],
             owned_tech_ids=owned_tech_ids,
@@ -269,7 +269,7 @@ async def submit_action(
             raise ValueError("RESEARCH action requires 'tech_id' in payload")
         from app.services.research_service import apply_research
         await apply_research(
-            player_id=player.id,
+            player_id=locked_player.id,
             tech_id=payload["tech_id"],
             acquired_round=game.current_round,
             db=db,
@@ -283,7 +283,7 @@ async def submit_action(
         await validate_and_execute_move(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             ship_id=payload["ship_id"],
             path_hex_ids=payload["path"],
         )
@@ -295,7 +295,7 @@ async def submit_action(
         await execute_explore(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             ship_id=payload["ship_id"],
             target_hex_id=payload["target_hex_id"],
             rotation=payload.get("rotation"),
@@ -308,7 +308,7 @@ async def submit_action(
         await execute_influence(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             hex_tile_id=payload["hex_tile_id"],
             planet_slot=payload.get("planet_slot"),
         )
@@ -320,7 +320,7 @@ async def submit_action(
         await execute_colonize(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             hex_tile_id=payload["hex_tile_id"],
             planet_slot=payload["planet_slot"],
         )
@@ -332,7 +332,7 @@ async def submit_action(
         await execute_place_orbital(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             hex_tile_id=payload["hex_tile_id"],
         )
 
@@ -343,7 +343,7 @@ async def submit_action(
         await execute_place_monolith(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             hex_tile_id=payload["hex_tile_id"],
         )
 
@@ -354,7 +354,7 @@ async def submit_action(
         await execute_withdraw_influence(
             db=db,
             game_id=game.id,
-            player_id=player.id,
+            player_id=locked_player.id,
             hex_tile_id=payload["hex_tile_id"],
         )
 
@@ -363,7 +363,7 @@ async def submit_action(
 
     action = GameAction(
         game_id=game.id,
-        player_id=player.id,
+        player_id=locked_player.id,
         action_type=action_type,
         payload=payload,
         round_number=game.current_round,

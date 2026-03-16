@@ -188,7 +188,8 @@ class TestTechVP:
         vp = await calculate_tech_vp(db_session, player.id)
         assert vp == 0
 
-    async def test_monolith_gives_2vp(self, db_session: AsyncSession):
+    async def test_monolith_gives_0_tech_vp(self, db_session: AsyncSession):
+        # monolith tech has no vp effect — VP comes from placed structures, not the tech itself
         user = await _create_user(db_session, "tech3@example.com")
         game = await _create_game(db_session)
         player = await _create_player(db_session, game, user)
@@ -196,10 +197,10 @@ class TestTechVP:
         await db_session.flush()
 
         vp = await calculate_tech_vp(db_session, player.id)
-        assert vp == 2
+        assert vp == 0
 
     async def test_multiple_monoliths_stack(self, db_session: AsyncSession):
-        # If a player somehow has multiple monolith entries, each awards VP
+        # monolith tech has no vp effect; improved_hull also has no vp effect
         user = await _create_user(db_session, "tech4@example.com")
         game = await _create_game(db_session)
         player = await _create_player(db_session, game, user)
@@ -208,7 +209,7 @@ class TestTechVP:
         await db_session.flush()
 
         vp = await calculate_tech_vp(db_session, player.id)
-        assert vp == 2  # only monolith contributes
+        assert vp == 0  # neither monolith nor improved_hull have vp effects
 
 
 # ---------------------------------------------------------------------------
@@ -224,18 +225,18 @@ class TestFinalVP:
         # 2 owned hexes with tile template "I01" (printed_vp=2 each)
         await _create_hex(db_session, game, owner_player_id=player.id, q=0, r=0, tile_template_id="I01")
         await _create_hex(db_session, game, owner_player_id=player.id, q=1, r=0, tile_template_id="I01")
-        # Monolith tech (+2 VP at game end)
+        # Monolith tech has no vp effect; VP comes from placed structures, not the tech
         db_session.add(PlayerTechnology(player_id=player.id, tech_id="monolith", acquired_round=1))
         await db_session.flush()
 
         sorted_players = await calculate_final_vp(db_session, game)
         await db_session.refresh(player)
 
-        assert player.vp_count == 6  # 4 sector (2×2) + 2 tech
+        assert player.vp_count == 4  # 4 sector (2×2); monolith tech has no vp effect
         assert player.score_breakdown is not None
         assert player.score_breakdown["sector"] == 4
-        assert player.score_breakdown["tech"] == 2
-        assert player.score_breakdown["total"] == 6
+        assert player.score_breakdown["tech"] == 0
+        assert player.score_breakdown["total"] == 4
         assert sorted_players[0].id == player.id
 
     async def test_final_vp_no_extras(self, db_session: AsyncSession):

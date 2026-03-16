@@ -582,13 +582,7 @@ _ANCIENT_TECHS: list[Technology] = [
         base_cost=0,
         prerequisites=[],
         can_research=False,
-        effects=[
-            TechEffect(
-                effect_type="vp",
-                params={"vp": 2, "trigger": "game_end"},
-                description="+2 VP at the end of the game",
-            )
-        ],
+        effects=[],
         flavor_text="A mysterious structure of immense cultural significance.",
     ),
     Technology(
