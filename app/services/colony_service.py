@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.hex_structure import HexStructure, STRUCTURE_VP
 from app.models.hex_tile import HexTile
 from app.models.planet_population import PlanetPopulation
+from app.models.player import Player
 from app.models.player_resources import PlayerResources
 from app.models.system import System
 
@@ -219,19 +220,25 @@ async def execute_colonize(
             "you must control a system to colonize it"
         )
 
-    # Require and consume a colony ship token from the player's supply
+    # Require and consume a colony ship token from the player's supply.
+    # Planta faction does not use colony ships (faction ability: Spread).
+    player_result = await db.execute(select(Player).where(Player.id == player_id))
+    player_obj = player_result.scalar_one_or_none()
+    is_planta = player_obj is not None and player_obj.faction_id == "planta"
+
     res_result = await db.execute(
         select(PlayerResources).where(PlayerResources.player_id == player_id)
     )
     resources = res_result.scalar_one_or_none()
     if resources is None:
         raise ValueError("Player has no resources record")
-    if resources.colony_ships <= 0:
-        raise ValueError(
-            "No colony ship available — you need a colony ship token to colonize"
-        )
-    resources.colony_ships -= 1
-    await db.flush()
+    if not is_planta:
+        if resources.colony_ships <= 0:
+            raise ValueError(
+                "No colony ship available — you need a colony ship token to colonize"
+            )
+        resources.colony_ships -= 1
+        await db.flush()
 
     # Check for Orbital/Morphogenesis tech (allows cross-type colonization)
     flexible = await _player_has_tech(db, player_id, _ORBITAL_TECHS)

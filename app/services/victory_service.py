@@ -272,8 +272,8 @@ async def calculate_faction_bonus_vp(
             try:
                 tech = get_technology(pt.tech_id)
                 cat = tech.category.value
-                # Exclude ancient — not a researchable category
-                if cat != "ancient":
+                # Exclude ancient (not researchable) and rare (counted separately)
+                if cat not in ("ancient", "rare"):
                     categories_present.add(cat)
                 if cat == "rare":
                     has_rare = True

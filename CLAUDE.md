@@ -25,7 +25,7 @@ routers/   →  schemas/  →  services/  →  models/
 - **Services** (`app/services/`) — all game logic, called by routers and directly in tests
 - **Models** (`app/models/`) — SQLAlchemy 2.0 declarative with `Mapped`/`mapped_column`
 - **Schemas** (`app/schemas/`) — Pydantic v2 request/response models
-- **Data** (`app/data/`) — static game data (species, technologies, tiles); pure Python, no DB
+- **Data** (`app/data/`) — static game data (factions, technologies, tiles); pure Python, no DB
 
 ### Key files
 
@@ -51,7 +51,7 @@ routers/   →  schemas/  →  services/  →  models/
 | `app/data/npc_blueprints.py` | Ancient / Guardian / GCDS hardcoded combat stats |
 | `app/data/setup_rules.py` | Player-count-dependent map layout rules |
 | `app/data/diplomacy_rules.py` | Diplomacy constants: `AMBASSADORS_PER_PLAYER`, `AMBASSADOR_VP` — source of truth for ambassador limit and end-game VP |
-| `app/services/discovery_service.py` | `initialize_discovery_deck` / `draw_discovery_tile` / `apply_discovery_effect` / `initialize_reputation_deck` / `draw_reputation_tiles` |
+| `app/services/discovery_service.py` | `initialize_discovery_deck` / `draw_discovery_tile` / `apply_discovery_effect` / `initialize_reputation_deck` / `draw_reputation_tiles` / `get_unresolved_discovery_tiles` |
 
 ---
 
@@ -160,7 +160,7 @@ Migration files live in `alembic/versions/`. The `env.py` uses `asyncio.run` to 
 3. **`asyncio_mode = "auto"`** — do NOT add `@pytest.mark.asyncio` to individual tests; the global setting covers all async tests.
 4. **Function-scoped fixtures** — using session-scoped fixtures with `asyncio_mode = "auto"` causes event loop conflicts. Keep all fixtures function-scoped.
 5. **Game deletion is status-dependent** — `DELETE /games/{id}` for a **lobby** game calls `delete_game_directly()` and returns immediately. For an **active** game it calls `request_or_approve_game_deletion()` to start an approval workflow. Never route lobby deletions through the approval workflow; doing so creates a `GameDeletionRequest` record instead of deleting the game.
-6. **Species `"random"` is resolved server-side** — `POST /games/{id}/select-species` accepts the literal string `"random"` and picks a free species on the server. Do not resolve `"random"` to a concrete species on the client; the server is the only place with a consistent view of taken species.
+6. **`select-species` endpoint is permanently removed — returns HTTP 410** — `POST /games/{id}/select-species` always raises 410 Gone. Use `POST /games/{id}/select-faction` with `{"faction_id": "random"}` for random faction assignment. Do not call the species endpoint in any new code or test.
 7. **`GamePhase` values changed** — the old `"strategy"` and `"activation"` phase values no longer exist. The canonical phases are `"action"`, `"combat"`, `"upkeep"`. Any code or test constructing `GamePhase.strategy` / `GamePhase.activation` will fail with an enum lookup error.
 8. **Faction dual-board exclusion** — `terran_directorate` and `eridani_empire` share a physical double-sided board. Selecting one blocks the other via `get_unavailable_factions()`. The `select_faction` service enforces this; `select_species` does not. Do not bypass `select_faction` by assigning `faction_id` directly without calling `get_unavailable_factions`.
 9. **Ancient ship parts bypass the tech-unlock check** — components with `is_ancient_part = True` (obtained from discovery tiles) can be installed on blueprints without owning the associated `requires_tech`. Do not add a tech-lock guard for ancient parts; the bypass is intentional and rules-accurate.

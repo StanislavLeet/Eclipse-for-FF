@@ -8,10 +8,13 @@ from app.models.enums import GameStatus
 from app.models.game import Game
 from app.models.hex_structure import HexStructure
 from app.models.hex_tile import HexTile, TileType
+from app.models.planet_population import PlanetPopulation
 from app.models.player import Player
 from app.models.player_resources import PlayerResources
 from app.models.player_technology import PlayerTechnology
 from app.models.reputation_tile import GameReputationTile
+from app.models.ship import Ship
+from app.models.ship_blueprint import ShipBlueprint
 from app.models.user import User
 from app.services.victory_service import (
     calculate_diplomacy_vp,
@@ -688,19 +691,23 @@ async def test_faction_bonus_exiles_no_galactic_center(db_session: AsyncSession)
 
 
 async def test_faction_bonus_the_enlightened_categories_and_rare(db_session: AsyncSession):
-    """The Enlightened score 1 VP per tech category present, +1 VP for owning rare tech."""
+    """The Enlightened score 1 VP per standard tech category present, +1 VP for owning rare tech.
+
+    Rare technology is NOT counted as a standard category — it provides the flat +1 bonus.
+    Standard categories are: military, grid, nano.
+    """
     user = await _make_user(db_session)
     game = await _make_game(db_session)
     player = await _make_player(db_session, game.id, user.id)
     player.faction_id = "the_enlightened"
-    # 1 military, 1 grid, 1 rare → 3 categories = 3 VP + 1 for rare = 4 VP
+    # 1 military, 1 grid, 1 rare → 2 standard categories (military, grid) + 1 rare bonus = 3 VP
     db_session.add(PlayerTechnology(player_id=player.id, tech_id="improved_hull", acquired_round=1))
     db_session.add(PlayerTechnology(player_id=player.id, tech_id="nuclear_drive", acquired_round=1))
     db_session.add(PlayerTechnology(player_id=player.id, tech_id="cloaking_device", acquired_round=1))
     await db_session.flush()
 
     bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
-    assert bonus == 4  # military + grid + rare = 3 categories + 1 rare bonus
+    assert bonus == 3  # military + grid = 2 standard categories + 1 rare bonus
 
 
 async def test_faction_bonus_the_enlightened_no_rare(db_session: AsyncSession):
@@ -733,3 +740,133 @@ async def test_faction_bonus_included_in_final_vp(db_session: AsyncSession):
     assert "faction_bonus" in bd
     assert bd["faction_bonus"] == 2  # 6 // 3 = 2
     assert bd["total"] == bd["sector"] + bd["reputation"] + bd["discovery"] + bd["structure"] + bd["tech"] + bd["diplomacy"] + bd["faction_bonus"] + bd["traitor_penalty"]
+
+
+async def test_faction_bonus_planta_cubes_beyond_eight(db_session: AsyncSession):
+    """Planta scores 1 VP for each placed population cube beyond the first 8."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "planta"
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=player.id)
+    # Place 10 cubes (2 beyond the 8-cube threshold → 2 VP)
+    for i in range(10):
+        db_session.add(PlanetPopulation(
+            hex_tile_id=hex_tile.id,
+            planet_slot=i,
+            population_type="materials",
+            owner_player_id=player.id,
+        ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 2  # 10 - 8 = 2 VP
+
+
+async def test_faction_bonus_planta_eight_or_fewer_cubes_is_zero(db_session: AsyncSession):
+    """Planta scores 0 VP when 8 or fewer population cubes are placed."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "planta"
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=player.id)
+    for i in range(8):
+        db_session.add(PlanetPopulation(
+            hex_tile_id=hex_tile.id,
+            planet_slot=i,
+            population_type="science",
+            owner_player_id=player.id,
+        ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0  # exactly 8 → no bonus
+
+
+async def test_faction_bonus_descendants_of_draco_ancient_parts(db_session: AsyncSession):
+    """Descendants of Draco score 2 VP per ancient ship part installed on blueprints."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "descendants_of_draco"
+    # Blueprint with 2 ancient parts → 4 VP
+    db_session.add(ShipBlueprint(
+        player_id=player.id,
+        ship_type="interceptor",
+        slots=["graviton_source", "ancient_drive", None, None],
+        is_valid=True,
+    ))
+    # Blueprint with 1 ancient part → 2 VP
+    db_session.add(ShipBlueprint(
+        player_id=player.id,
+        ship_type="cruiser",
+        slots=["ancient_hull", None, None, None, None],
+        is_valid=True,
+    ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 6  # (2 + 1) ancient parts × 2 VP = 6 VP
+
+
+async def test_faction_bonus_descendants_of_draco_no_ancient_parts(db_session: AsyncSession):
+    """Descendants of Draco score 0 VP when no ancient parts are installed."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "descendants_of_draco"
+    db_session.add(ShipBlueprint(
+        player_id=player.id,
+        ship_type="interceptor",
+        slots=[None, None, None, None],
+        is_valid=True,
+    ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0
+
+
+async def test_faction_bonus_mechanema_ships_on_board(db_session: AsyncSession):
+    """Mechanema score 1 VP per 4 ships currently on the board."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "mechanema"
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=player.id)
+    # Place 9 ships on board → 9 // 4 = 2 VP
+    for _ in range(9):
+        db_session.add(Ship(
+            game_id=game.id,
+            player_id=player.id,
+            ship_type="interceptor",
+            hex_tile_id=hex_tile.id,
+            hp_remaining=1,
+            is_ancient=False,
+        ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 2  # 9 // 4 = 2
+
+
+async def test_faction_bonus_mechanema_fewer_than_four_ships_is_zero(db_session: AsyncSession):
+    """Mechanema score 0 VP when fewer than 4 ships are on the board."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "mechanema"
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=player.id)
+    for _ in range(3):
+        db_session.add(Ship(
+            game_id=game.id,
+            player_id=player.id,
+            ship_type="interceptor",
+            hex_tile_id=hex_tile.id,
+            hp_remaining=1,
+            is_ancient=False,
+        ))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0  # 3 // 4 = 0

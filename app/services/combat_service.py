@@ -1023,18 +1023,6 @@ async def _apply_combat_results(
 # Retreat
 # ---------------------------------------------------------------------------
 
-def _hex_neighbors(q: int, r: int) -> list[tuple[int, int]]:
-    """Return the 6 axial-coordinate neighbors of (q, r)."""
-    return [
-        (q + 1, r),
-        (q - 1, r),
-        (q, r + 1),
-        (q, r - 1),
-        (q + 1, r - 1),
-        (q - 1, r + 1),
-    ]
-
-
 async def retreat_ship(
     game_id: int,
     player_id: int,
