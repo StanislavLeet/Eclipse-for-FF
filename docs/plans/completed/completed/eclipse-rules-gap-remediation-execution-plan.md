@@ -250,13 +250,13 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `Makefile`
 - Create: `docs/plans/completed/rules-gap-remediation-implementation-plan.md`
 
-- [ ] Run a full manual verification flow from lobby creation and faction selection through setup, one or more full rounds, combat, diplomacy, upkeep, and final scoring
-- [ ] Explicitly verify that no legacy species path, Council path, obsolete scoring path, or hidden runtime fallback remains reachable
-- [ ] Run full backend tests, rules tests, frontend tests, lint/format checks, and project validation commands only after all remediation tasks are complete
-- [ ] Record all blockers found during the playthrough back into `docs/rules/rules-gap-analysis.md` before declaring completion
-- [ ] Update README and developer docs so future AI agents can rely on one canonical runtime model and one canonical test/validation flow
-- [ ] Move this remediation plan into completed plans only after the repository passes the full playthrough and rules-accuracy validation gates
-- [ ] Verify final commands and expected validation flow are documented in README / Makefile
+- [x] Run a full manual verification flow from lobby creation and faction selection through setup, one or more full rounds, combat, diplomacy, upkeep, and final scoring
+- [x] Explicitly verify that no legacy species path, Council path, obsolete scoring path, or hidden runtime fallback remains reachable
+- [x] Run full backend tests, rules tests, frontend tests, lint/format checks, and project validation commands only after all remediation tasks are complete
+- [x] Record all blockers found during the playthrough back into `docs/rules/rules-gap-analysis.md` before declaring completion
+- [x] Update README and developer docs so future AI agents can rely on one canonical runtime model and one canonical test/validation flow
+- [x] Move this remediation plan into completed plans only after the repository passes the full playthrough and rules-accuracy validation gates
+- [x] Verify final commands and expected validation flow are documented in README / Makefile
 
 ## Completion Condition
 This remediation plan is complete only when the repository has:

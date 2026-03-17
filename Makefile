@@ -1,4 +1,4 @@
-.PHONY: run test test-unit test-integration test-rules test-frontend test-cov test-rules-cov migrate lint lint-fix install dev-install dev-db
+.PHONY: run test test-unit test-integration test-rules test-frontend test-cov test-rules-cov migrate lint lint-fix validate install dev-install dev-db
 
 run:
 	venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -35,6 +35,9 @@ lint:
 
 lint-fix:
 	venv/bin/ruff check --fix .
+
+validate:
+	venv/bin/ruff check . && venv/bin/pytest -q
 
 install:
 	pip install -r requirements.txt

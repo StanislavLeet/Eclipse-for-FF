@@ -160,10 +160,14 @@ def test_gap_analysis_documents_legacy_residue_section():
 
 
 @pytest.mark.unit
-def test_gap_analysis_records_open_species_gap():
+def test_gap_analysis_all_gaps_closed():
+    """All remediation gaps are now CLOSED; no OPEN items should remain."""
     gap_analysis = (REPO_ROOT / "docs/rules/rules-gap-analysis.md").read_text()
-    assert "OPEN" in gap_analysis, (
-        "rules-gap-analysis.md must mark remaining gaps as OPEN"
+    assert "CLOSED" in gap_analysis, (
+        "rules-gap-analysis.md must document gaps with their CLOSED status"
+    )
+    assert "OPEN" not in gap_analysis, (
+        "rules-gap-analysis.md must not have any remaining OPEN gaps after remediation"
     )
 
 

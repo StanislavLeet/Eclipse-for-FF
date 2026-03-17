@@ -252,7 +252,8 @@ All `GameResponse` objects include a `deletion_status` field (null when no delet
 Tests use SQLite (`sqlite+aiosqlite:///./test.db`) — no PostgreSQL required.
 
 ```bash
-venv/bin/pytest                          # all 1300+ tests
+venv/bin/pytest                          # all 1500+ tests
+make validate                            # lint + full test suite in one command
 venv/bin/pytest --cov=app -q             # with coverage summary
 venv/bin/pytest tests/test_combat.py -v  # single module
 venv/bin/pytest tests/rules/ -v         # rules-critical service tests only

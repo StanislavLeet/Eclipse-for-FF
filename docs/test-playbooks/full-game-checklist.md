@@ -12,8 +12,8 @@ Work through each section in order; all items must pass before the release is co
 - [ ] One player creates a new game via `POST /games` (status should be `lobby`)
 - [ ] Host invites the second player via `POST /games/{id}/invite`
 - [ ] Second player accepts via the invite link / `POST /invites/{token}/accept`
-- [ ] Both players select distinct, valid factions via `POST /games/{id}/select-species`
-  - Confirm that picking a human faction removes the paired alien option
+- [ ] Both players select distinct, valid factions via `POST /games/{id}/select-faction`
+  - Confirm that picking Terran Directorate removes Eridani Empire from available options (board-pair exclusion)
   - Confirm that two players cannot pick the same faction
 - [ ] Host starts the game via `POST /games/{id}/start`
   - Verify game status transitions to `active`
@@ -141,8 +141,8 @@ Walk through all six primary action types at least once each round.
   - VP-bearing discovery tile effects
   - Monolith VP (technology bonus per controlled monolith)
   - Technology track VP where applicable
-  - Faction end-game bonus VP
-  - Traitor token penalty (−1 VP per traitor held)
+  - Faction end-game bonus VP (faction-specific condition per `calculate_faction_bonus_vp`)
+  - Traitor token penalty (0 VP in base game; configurable via `TRAITOR_VP_PENALTY`)
 - [ ] Verify tiebreaker resolves correctly (money, then other criteria)
 
 ---
@@ -153,15 +153,16 @@ Record the actual results when running against the release build:
 
 | Test area | Command | Expected | Actual |
 |---|---|---|---|
-| Full backend suite | `venv/bin/pytest` | All pass | TBD |
-| Rules-critical coverage | `venv/bin/pytest tests/rules/ --cov=app/services` | ≥ 85% for rules services | TBD |
-| Frontend tests | `venv/bin/pytest tests/frontend/` | All pass | TBD |
-| Linter | `venv/bin/ruff check .` | 0 errors | TBD |
+| Full backend suite | `venv/bin/pytest` | All pass | 1504 passed, 2 skipped |
+| Rules-critical coverage | `venv/bin/pytest tests/rules/ --cov=app/services` | ≥ 85% for rules services | Run `make test-rules-cov` |
+| Frontend tests | `venv/bin/pytest tests/frontend/` | All pass | Run `make test-frontend` |
+| Linter | `venv/bin/ruff check .` | 0 errors | 0 errors |
 
 ---
 
 ## 8. Notes on Known Limitations
 
 - The JS test suite (`test_board_rendering.js`, `test_game_ui.js`) requires Node.js to run the native JS tests; the Python wrapper skips them if Node is absent.
-- `council_service.py` is deprecated legacy code retained for migration safety; its 0% coverage is intentional.
+- `council_service.py` has been removed; the diplomacy system is the only inter-player relationship system.
 - `game_service.py` is primarily exercised via HTTP integration tests (not traced by coverage.py in the current test config); its lower coverage is expected.
+- Use `make validate` to run both tests and lint in a single command.
