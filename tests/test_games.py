@@ -23,31 +23,15 @@ async def create_game(client: AsyncClient, token: str, name: str = "Test Game", 
     return resp.json()
 
 
-# ---- species list -----------------------------------------------------------
+# ---- species list (removed) -------------------------------------------------
 
-class TestSpeciesList:
-    async def test_list_species_unauthenticated(self, db_client: AsyncClient):
+class TestSpeciesListRemoved:
+    async def test_species_endpoint_removed(self, db_client: AsyncClient):
+        """GET /games/species was removed. The URL now falls through to the
+        GET /games/{game_id} route which requires authentication (401)."""
         resp = await db_client.get("/games/species")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 9
-        names = [s["name"] for s in data]
-        assert "Human" in names
-        assert "Eridani Empire" in names
-        assert "Mechanema" in names
-
-    async def test_species_have_required_fields(self, db_client: AsyncClient):
-        resp = await db_client.get("/games/species")
-        for species in resp.json():
-            assert "species_id" in species
-            assert "name" in species
-            assert "description" in species
-            assert "starting_money" in species
-            assert "starting_science" in species
-            assert "starting_materials" in species
-            assert "homeworld_slots" in species
-            assert "starting_ships" in species
-            assert "special_ability" in species
+        # 401 means the dedicated /species route is gone; /games/{game_id} matched instead
+        assert resp.status_code == 401
 
 
 # ---- game creation ----------------------------------------------------------
@@ -259,10 +243,13 @@ class TestJoinGame:
         assert resp.status_code == 400
 
 
-# ---- species selection ------------------------------------------------------
+# ---- species selection (removed) -------------------------------------------
 
-class TestSelectSpecies:
-    async def test_select_species_success(self, db_client: AsyncClient):
+class TestSelectSpeciesRemoved:
+    """The select-species endpoint has been removed. All tests verify 410 Gone."""
+
+    async def test_select_species_endpoint_removed(self, db_client: AsyncClient):
+        """POST /games/{id}/select-species returns 410 Gone."""
         token = await register_and_login(db_client, "sp@example.com", "spuser")
         game = await create_game(db_client, token)
         resp = await db_client.post(
@@ -270,73 +257,11 @@ class TestSelectSpecies:
             json={"species": "human"},
             headers=auth_headers(token),
         )
-        assert resp.status_code == 200
-        assert resp.json()["species"] == "human"
+        assert resp.status_code == 410
+        assert "select-faction" in resp.json()["detail"]
 
-    async def test_select_species_duplicate_non_human_rejected(self, db_client: AsyncClient):
-        host_token = await register_and_login(db_client, "sp2h@example.com", "sp2host")
-        player_token = await register_and_login(db_client, "sp2p@example.com", "sp2player")
-        game = await create_game(db_client, host_token)
-
-        invite_resp = await db_client.post(
-            f"/games/{game['id']}/invite",
-            json={"invitee_email": "sp2p@example.com"},
-            headers=auth_headers(host_token),
-        )
-        token_val = invite_resp.json()["token"]
-        await db_client.post(
-            f"/games/{game['id']}/join",
-            json={"token": token_val},
-            headers=auth_headers(player_token),
-        )
-
-        # Host picks planta
-        await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
-            headers=auth_headers(host_token),
-        )
-        # Player tries to also pick planta - should fail
-        resp = await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
-            headers=auth_headers(player_token),
-        )
-        assert resp.status_code == 400
-        assert "taken" in resp.json()["detail"]
-
-
-    async def test_select_species_duplicate_human_allowed(self, db_client: AsyncClient):
-        host_token = await register_and_login(db_client, "sph2h@example.com", "sph2host")
-        player_token = await register_and_login(db_client, "sph2p@example.com", "sph2player")
-        game = await create_game(db_client, host_token)
-
-        invite_resp = await db_client.post(
-            f"/games/{game['id']}/invite",
-            json={"invitee_email": "sph2p@example.com"},
-            headers=auth_headers(host_token),
-        )
-        token_val = invite_resp.json()["token"]
-        await db_client.post(
-            f"/games/{game['id']}/join",
-            json={"token": token_val},
-            headers=auth_headers(player_token),
-        )
-
-        await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
-            headers=auth_headers(host_token),
-        )
-        resp = await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
-            headers=auth_headers(player_token),
-        )
-        assert resp.status_code == 200
-        assert resp.json()["species"] == "human"
-
-    async def test_select_species_random_success(self, db_client: AsyncClient):
+    async def test_select_species_random_also_removed(self, db_client: AsyncClient):
+        """POST with 'random' also returns 410 (endpoint does not inspect body)."""
         token = await register_and_login(db_client, "sprand@example.com", "sprand")
         game = await create_game(db_client, token)
         resp = await db_client.post(
@@ -344,20 +269,10 @@ class TestSelectSpecies:
             json={"species": "random"},
             headers=auth_headers(token),
         )
-        assert resp.status_code == 200
-        assert resp.json()["species"] in {
-            "human",
-            "eridani_empire",
-            "hydran_progress",
-            "planta",
-            "descendants_of_draco",
-            "mechanema",
-            "orion_hegemony",
-            "exiles",
-            "terran_directorate",
-        }
+        assert resp.status_code == 410
 
-    async def test_select_species_on_active_game_rejected(self, db_client: AsyncClient):
+    async def test_select_species_on_active_game_also_removed(self, db_client: AsyncClient):
+        """Even on an active game the endpoint returns 410, not a lobby error."""
         host_token = await register_and_login(db_client, "spa@example.com", "spahost")
         p2_token = await register_and_login(db_client, "spa2@example.com", "spa2player")
         game = await create_game(db_client, host_token, max_players=2)
@@ -389,19 +304,7 @@ class TestSelectSpecies:
             json={"species": "human"},
             headers=auth_headers(host_token),
         )
-        assert resp.status_code == 400
-        assert "lobby" in resp.json()["detail"].lower()
-
-    async def test_select_species_not_in_game(self, db_client: AsyncClient):
-        host_token = await register_and_login(db_client, "sp3h@example.com", "sp3host")
-        other_token = await register_and_login(db_client, "sp3o@example.com", "sp3other")
-        game = await create_game(db_client, host_token)
-        resp = await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
-            headers=auth_headers(other_token),
-        )
-        assert resp.status_code == 400
+        assert resp.status_code == 410
 
 
 # ---- start game -------------------------------------------------------------
@@ -463,16 +366,12 @@ class TestStartGame:
     async def test_start_game_not_enough_players(self, db_client: AsyncClient):
         token = await register_and_login(db_client, "st4@example.com", "st4host")
         game = await create_game(db_client, token)
-        await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
-            headers=auth_headers(token),
-        )
         resp = await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(token))
         assert resp.status_code == 400
         assert "2 players" in resp.json()["detail"]
 
-    async def test_start_game_missing_species(self, db_client: AsyncClient):
+    async def test_start_game_missing_faction(self, db_client: AsyncClient):
+        """Game start is blocked when at least one player has no faction selected."""
         host_token = await register_and_login(db_client, "st5h@example.com", "st5host")
         p2_token = await register_and_login(db_client, "st5p@example.com", "st5player")
         game = await create_game(db_client, host_token)
@@ -487,10 +386,10 @@ class TestStartGame:
             json={"token": invite_resp.json()["token"]},
             headers=auth_headers(p2_token),
         )
-        # Host selects species but player 2 does not
+        # Host selects a faction but player 2 does not
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
 

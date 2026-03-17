@@ -524,3 +524,133 @@ class TestFactionEndpoints:
         resp = await db_client.get("/games/factions")
         factions = {f["faction_id"]: f for f in resp.json()}
         assert factions["planta"]["colony_ships"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Task 3: Legacy species endpoint removal and start-game blocking tests
+# ---------------------------------------------------------------------------
+
+
+class TestLegacySpeciesEndpointRemoval:
+    """Verify that all legacy species API paths have been removed."""
+
+    async def test_get_species_endpoint_removed(self, db_client: AsyncClient):
+        """GET /games/species no longer exists as a dedicated route.
+        The URL matches GET /games/{game_id} which requires authentication."""
+        resp = await db_client.get("/games/species")
+        # 401 confirms the dedicated species route is gone
+        assert resp.status_code == 401
+
+    async def test_post_select_species_returns_410(self, db_client: AsyncClient):
+        """POST /games/{id}/select-species returns 410 Gone."""
+        token = await _register_and_login(db_client, "t3sp1@example.com", "t3sp1")
+        create_resp = await db_client.post(
+            "/games", json={"name": "T3 Species Test", "max_players": 2}, headers=_auth(token)
+        )
+        game_id = create_resp.json()["id"]
+        resp = await db_client.post(
+            f"/games/{game_id}/select-species",
+            json={"species": "human"},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 410
+
+    async def test_select_species_detail_references_select_faction(self, db_client: AsyncClient):
+        """410 response body tells the caller to use /select-faction instead."""
+        token = await _register_and_login(db_client, "t3sp2@example.com", "t3sp2")
+        create_resp = await db_client.post(
+            "/games", json={"name": "T3 Detail Test", "max_players": 2}, headers=_auth(token)
+        )
+        game_id = create_resp.json()["id"]
+        resp = await db_client.post(
+            f"/games/{game_id}/select-species",
+            json={"species": "planta"},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 410
+        assert "select-faction" in resp.json()["detail"]
+
+    async def test_species_data_module_not_importable_from_active_paths(self):
+        """app.data.species must not be importable (archived as _species_archived)."""
+        import importlib
+        import sys
+
+        # Ensure the old module path is not importable
+        module_name = "app.data.species"
+        # Remove from cache if previously loaded
+        sys.modules.pop(module_name, None)
+        with pytest.raises((ImportError, ModuleNotFoundError)):
+            importlib.import_module(module_name)
+
+
+class TestStartGameBlockingOnLegacyState:
+    """Verify start_game rejects players without faction_id."""
+
+    async def test_start_blocked_when_no_faction_selected(self, db_client: AsyncClient):
+        """Game cannot start if any player has no faction_id."""
+        host_token = await _register_and_login(db_client, "t3sg1h@example.com", "t3sg1h")
+        p2_token = await _register_and_login(db_client, "t3sg1p@example.com", "t3sg1p")
+
+        create_resp = await db_client.post(
+            "/games", json={"name": "T3 Start Block", "max_players": 2}, headers=_auth(host_token)
+        )
+        game_id = create_resp.json()["id"]
+        await db_client.post(
+            f"/games/{game_id}/join", json={}, headers=_auth(p2_token)
+        )
+
+        # Neither player selects a faction
+        resp = await db_client.post(f"/games/{game_id}/start", headers=_auth(host_token))
+        assert resp.status_code == 400
+        assert "faction" in resp.json()["detail"].lower()
+
+    async def test_start_blocked_when_only_one_player_has_faction(self, db_client: AsyncClient):
+        """Game cannot start if player 2 has no faction_id even if player 1 has one."""
+        host_token = await _register_and_login(db_client, "t3sg2h@example.com", "t3sg2h")
+        p2_token = await _register_and_login(db_client, "t3sg2p@example.com", "t3sg2p")
+
+        create_resp = await db_client.post(
+            "/games", json={"name": "T3 Partial Faction", "max_players": 2}, headers=_auth(host_token)
+        )
+        game_id = create_resp.json()["id"]
+        await db_client.post(
+            f"/games/{game_id}/join", json={}, headers=_auth(p2_token)
+        )
+
+        await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "mechanema"},
+            headers=_auth(host_token),
+        )
+        # Player 2 has no faction
+
+        resp = await db_client.post(f"/games/{game_id}/start", headers=_auth(host_token))
+        assert resp.status_code == 400
+        assert "faction" in resp.json()["detail"].lower()
+
+    async def test_start_succeeds_when_all_players_have_faction(self, db_client: AsyncClient):
+        """Game start succeeds when every player has a faction_id."""
+        host_token = await _register_and_login(db_client, "t3sg3h@example.com", "t3sg3h")
+        p2_token = await _register_and_login(db_client, "t3sg3p@example.com", "t3sg3p")
+
+        create_resp = await db_client.post(
+            "/games", json={"name": "T3 Full Faction", "max_players": 2}, headers=_auth(host_token)
+        )
+        game_id = create_resp.json()["id"]
+        await db_client.post(
+            f"/games/{game_id}/join", json={}, headers=_auth(p2_token)
+        )
+        await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "hydran_progress"},
+            headers=_auth(host_token),
+        )
+        await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "orion_hegemony"},
+            headers=_auth(p2_token),
+        )
+
+        resp = await db_client.post(f"/games/{game_id}/start", headers=_auth(host_token))
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "active"

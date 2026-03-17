@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr, field_validator
 
 from app.models.game import GamePhase, GameStatus
 from app.models.hex_tile import TileType
-from app.models.player import Species
+from app.models.player import Species  # retained: legacy `species` field still in PlayerResponse
 
 
 class GameCreate(BaseModel):
@@ -65,29 +65,6 @@ class InviteResponse(BaseModel):
 class JoinGame(BaseModel):
     token: str | None = None
 
-
-class SelectSpecies(BaseModel):
-    species: str
-
-    @field_validator("species")
-    @classmethod
-    def validate_species(cls, v: str) -> str:
-        allowed = {s.value for s in Species} | {"random"}
-        if v not in allowed:
-            raise ValueError("Invalid species")
-        return v
-
-
-class SpeciesInfo(BaseModel):
-    species_id: str
-    name: str
-    description: str
-    starting_money: int
-    starting_science: int
-    starting_materials: int
-    homeworld_slots: list[str]
-    starting_ships: dict[str, int]
-    special_ability: str
 
 
 class BlueprintDefaultInfo(BaseModel):

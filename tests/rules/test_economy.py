@@ -29,7 +29,6 @@ from app.models.system import System
 from app.models.user import User
 from app.services.resource_service import (
     _starting_economy_from_faction,
-    _starting_economy_from_species,
     create_player_resources,
     get_player_economy,
     get_player_resources,
@@ -187,18 +186,6 @@ class TestStartingEconomyFromFaction:
         assert eco == {}
 
 
-class TestStartingEconomyFromSpecies:
-    def test_human_species_values(self):
-        eco = _starting_economy_from_species(Species.human)
-        assert eco["money"] == 3
-        assert eco["science"] == 3
-        assert eco["materials"] == 3
-        assert eco["colony_ships"] == 3
-
-    def test_none_species_returns_empty(self):
-        eco = _starting_economy_from_species(None)
-        assert eco == {}
-
 
 # ---------------------------------------------------------------------------
 # create_player_resources
@@ -206,19 +193,17 @@ class TestStartingEconomyFromSpecies:
 
 
 class TestCreatePlayerResources:
-    async def test_faction_id_takes_priority_over_species(self, db_session: AsyncSession):
-        """Eridani Empire faction (6 money) overrides human species (3 money)."""
-        player = await _make_player(
-            db_session,
-            faction_id="eridani_empire",
-            species=Species.human,
-        )
+    async def test_eridani_empire_starting_economy(self, db_session: AsyncSession):
+        """Eridani Empire faction gives 6 money as per faction rules."""
+        player = await _make_player(db_session, faction_id="eridani_empire")
         resources = await create_player_resources(player, db_session)
         assert resources.money == 6
         assert resources.colony_ships == 2
 
-    async def test_species_fallback_when_no_faction(self, db_session: AsyncSession):
-        player = await _make_player(db_session, species=Species.human)
+    async def test_no_faction_falls_back_to_defaults(self, db_session: AsyncSession):
+        """Player with no faction_id gets hardcoded defaults (game_service blocks start, but
+        the resource function is defensive)."""
+        player = await _make_player(db_session)
         resources = await create_player_resources(player, db_session)
         assert resources.money == 3
         assert resources.science == 3

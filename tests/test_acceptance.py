@@ -155,10 +155,9 @@ class TestFullGameSetup:
         assert data["current_phase"] == "action"
         assert data["current_round"] == 1
 
-    async def test_duplicate_non_human_species_rejected(self, db_client: AsyncClient):
-        """Two players cannot pick the same non-human species."""
+    async def test_select_species_endpoint_removed(self, db_client: AsyncClient):
+        """select-species returns 410 Gone (removed in Task 3); faction is the only path."""
         t0 = await register_and_login(db_client, "dup_h@t.com", "dup_h")
-        t1 = await register_and_login(db_client, "dup_j@t.com", "dup_j")
 
         resp = await db_client.post(
             "/games",
@@ -166,37 +165,22 @@ class TestFullGameSetup:
             headers=auth(t0),
         )
         game_id = resp.json()["id"]
-        inv = await db_client.post(
-            f"/games/{game_id}/invite",
-            json={"invitee_email": "dup_j@t.com"},
-            headers=auth(t0),
-        )
-        tok = inv.json()["token"]
-        await db_client.post(
-            f"/games/{game_id}/join", json={"token": tok}, headers=auth(t1)
-        )
 
-        await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "planta"},
-            headers=auth(t0),
-        )
         resp2 = await db_client.post(
             f"/games/{game_id}/select-species",
             json={"species": "planta"},
-            headers=auth(t1),
+            headers=auth(t0),
         )
-        assert resp2.status_code == 400
+        assert resp2.status_code == 410
 
-
-    async def test_duplicate_human_species_allowed(self, db_client: AsyncClient):
-        """Two players can both pick human."""
+    async def test_faction_uniqueness_enforced(self, db_client: AsyncClient):
+        """Two players cannot pick the same faction (replaces species duplicate test)."""
         t0 = await register_and_login(db_client, "duph_h@t.com", "duph_h")
         t1 = await register_and_login(db_client, "duph_j@t.com", "duph_j")
 
         resp = await db_client.post(
             "/games",
-            json={"name": "Dup Human Species Game", "max_players": 2},
+            json={"name": "Dup Faction Game", "max_players": 2},
             headers=auth(t0),
         )
         game_id = resp.json()["id"]
@@ -211,27 +195,27 @@ class TestFullGameSetup:
         )
 
         r0 = await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "mechanema"},
             headers=auth(t0),
         )
         assert r0.status_code == 200
 
         r1 = await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "mechanema"},
             headers=auth(t1),
         )
-        assert r1.status_code == 200
+        assert r1.status_code == 400
 
-    async def test_cannot_start_without_all_species(self, db_client: AsyncClient):
-        """Game cannot start if not all players have chosen species."""
+    async def test_cannot_start_without_all_factions(self, db_client: AsyncClient):
+        """Game cannot start if any player has not chosen a faction."""
         t0 = await register_and_login(db_client, "nospec_h@t.com", "nospec_h")
         t1 = await register_and_login(db_client, "nospec_j@t.com", "nospec_j")
 
         resp = await db_client.post(
             "/games",
-            json={"name": "No Species Game", "max_players": 2},
+            json={"name": "No Faction Game", "max_players": 2},
             headers=auth(t0),
         )
         game_id = resp.json()["id"]
@@ -245,14 +229,15 @@ class TestFullGameSetup:
             f"/games/{game_id}/join", json={"token": tok}, headers=auth(t1)
         )
 
-        # Only host selects species
+        # Only host selects faction; player 2 does not
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "mechanema"},
             headers=auth(t0),
         )
         start = await db_client.post(f"/games/{game_id}/start", headers=auth(t0))
         assert start.status_code == 400
+        assert "faction" in start.json()["detail"].lower()
 
 
 # ---------------------------------------------------------------------------

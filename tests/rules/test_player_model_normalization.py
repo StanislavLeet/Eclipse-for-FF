@@ -276,13 +276,13 @@ class TestPlayerStateFieldNormalization:
 
 
 # ---------------------------------------------------------------------------
-# API: select-species endpoint still accessible (Task 3 removes it)
+# API: select-species endpoint removed (Task 3)
 # ---------------------------------------------------------------------------
 
 
-class TestSelectSpeciesEndpointStillAccessible:
-    async def test_select_species_endpoint_accessible_in_lobby(self, db_client: AsyncClient):
-        """select-species still returns 200 in lobby (endpoint removed in Task 3)."""
+class TestSelectSpeciesEndpointRemoved:
+    async def test_select_species_endpoint_returns_410(self, db_client: AsyncClient):
+        """select-species returns 410 Gone (removed in Task 3)."""
         token = await _register_and_login(db_client, "spstill@example.com", "spstill")
         create_resp = await db_client.post(
             "/games", json={"name": "Still Accessible", "max_players": 2}, headers=_auth(token)
@@ -294,11 +294,10 @@ class TestSelectSpeciesEndpointStillAccessible:
             json={"species": "human"},
             headers=_auth(token),
         )
-        assert resp.status_code == 200
-        assert resp.json()["species"] == "human"
+        assert resp.status_code == 410
 
-    async def test_species_only_player_cannot_start_game_via_api(self, db_client: AsyncClient):
-        """A player who used select-species (not select-faction) cannot start the game."""
+    async def test_game_without_faction_cannot_start(self, db_client: AsyncClient):
+        """With select-species removed, players with no faction_id cannot start the game."""
         host_token = await _register_and_login(db_client, "sponly-h@example.com", "sponlyhost")
         p2_token = await _register_and_login(db_client, "sponly-p@example.com", "sponlyplayer")
 
@@ -319,19 +318,7 @@ class TestSelectSpeciesEndpointStillAccessible:
             headers=_auth(p2_token),
         )
 
-        # Both players select species only (no faction)
-        await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
-            headers=_auth(host_token),
-        )
-        await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "planta"},
-            headers=_auth(p2_token),
-        )
-
-        # Start must be rejected because no player has faction_id
+        # Neither player has a faction; start must be rejected
         resp = await db_client.post(f"/games/{game_id}/start", headers=_auth(host_token))
         assert resp.status_code == 400
         assert "faction" in resp.json()["detail"].lower()

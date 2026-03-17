@@ -10,9 +10,9 @@ Each player has:
   influence_discs_total/used    – disc tracking for the action cost system
   tradespheres                  – each adds 1 money per upkeep round
 
-Starting economy is allocated from faction data (faction_id → FACTION_DATA)
-when available, falling back to the legacy species data for backward
-compatibility with tests and APIs that still use the species flow.
+Starting economy is allocated exclusively from faction data (faction_id →
+FACTION_DATA). Species-based economy lookup has been removed; all players in
+active games must have a valid faction_id before game start.
 """
 
 from sqlalchemy import select
@@ -57,23 +57,6 @@ def _starting_economy_from_faction(faction_id: str) -> dict:
     }
 
 
-def _starting_economy_from_species(species) -> dict:
-    """Return starting resource values from the legacy species catalog."""
-    if species is None:
-        return {}
-    try:
-        from app.data.species import get_species
-        species_data = get_species(species)
-        return {
-            "money": species_data.starting_money,
-            "science": species_data.starting_science,
-            "materials": species_data.starting_materials,
-            "colony_ships": _DEFAULT_COLONY_SHIPS,
-        }
-    except KeyError:
-        return {}
-
-
 # ---------------------------------------------------------------------------
 # Resource record lifecycle
 # ---------------------------------------------------------------------------
@@ -81,18 +64,14 @@ def _starting_economy_from_species(species) -> dict:
 async def create_player_resources(player: Player, db: AsyncSession) -> PlayerResources:
     """Create and persist starting resources for a player.
 
-    Resolves starting values in this priority order:
-    1. faction_id  → FACTION_DATA (rules-accurate)
-    2. species     → SPECIES_DATA (legacy fallback)
-    3. hardcoded defaults
+    Resolves starting values from faction_id → FACTION_DATA (rules-accurate).
+    Falls back to hardcoded defaults only if no faction data is found (should
+    not happen in practice since start_game validates faction selection).
     """
     economy: dict = {}
 
     if player.faction_id:
         economy = _starting_economy_from_faction(player.faction_id)
-
-    if not economy and player.species is not None:
-        economy = _starting_economy_from_species(player.species)
 
     resources = PlayerResources(
         player_id=player.id,
@@ -298,8 +277,6 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     player = player_result.scalar_one_or_none()
     if player is not None:
         economy = _starting_economy_from_faction(player.faction_id or "")
-        if not economy and player.species is not None:
-            economy = _starting_economy_from_species(player.species)
         starting_colony_ships = economy.get("colony_ships", _DEFAULT_COLONY_SHIPS)
         resources.colony_ships = starting_colony_ships
 

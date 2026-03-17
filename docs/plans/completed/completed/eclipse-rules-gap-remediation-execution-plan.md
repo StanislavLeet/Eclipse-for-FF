@@ -80,14 +80,14 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `tests/test_games.py`
 - Modify: `tests/rules/test_faction_setup.py`
 
-- [ ] Remove legacy `select-species` behavior from public API, lobby logic, and game-start validation
-- [ ] Ensure lobby readiness depends only on faction selection completeness and rules-accurate faction availability
-- [ ] Enforce faction uniqueness and dual-sided human/alien board-pair exclusion entirely through the faction-selection path
-- [ ] Block game start whenever any player still depends on unresolved legacy species state
-- [ ] Remove `app/data/species.py` from gameplay-critical imports and startup flows, or archive it outside active runtime paths
-- [ ] Update README and any setup examples so no obsolete lobby/start endpoints remain documented as supported behavior
-- [ ] Write tests: legacy species endpoint removal/rejection, faction uniqueness, board-pair exclusion, start-game blocking on legacy selection residue
-- [ ] Run test suite - must pass before task 4
+- [x] Remove legacy `select-species` behavior from public API, lobby logic, and game-start validation
+- [x] Ensure lobby readiness depends only on faction selection completeness and rules-accurate faction availability
+- [x] Enforce faction uniqueness and dual-sided human/alien board-pair exclusion entirely through the faction-selection path
+- [x] Block game start whenever any player still depends on unresolved legacy species state
+- [x] Remove `app/data/species.py` from gameplay-critical imports and startup flows, or archive it outside active runtime paths
+- [x] Update README and any setup examples so no obsolete lobby/start endpoints remain documented as supported behavior
+- [x] Write tests: legacy species endpoint removal/rejection, faction uniqueness, board-pair exclusion, start-game blocking on legacy selection residue
+- [x] Run test suite - must pass before task 4
 
 ### Task 4: Correct Action Economy, Pass State, and Reaction Handling
 

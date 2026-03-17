@@ -11,7 +11,6 @@ Covers:
 - game_service.create_invite
 - game_service.get_invite_by_token
 - game_service.join_game
-- game_service.select_species
 - game_service.start_game
 - map_generator.generate_map (2-6 players)
 - map_generator ValueError on invalid player count
@@ -28,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.game import Game, GamePhase, GameStatus
 from app.models.game_action import ActionType
-from app.models.player import Player, Species
+from app.models.player import Player
 from app.models.user import User
 from app.services.game_service import (
     create_game,
@@ -39,7 +38,6 @@ from app.services.game_service import (
     get_players_for_game,
     join_game,
     select_faction,
-    select_species,
     start_game,
 )
 from app.services.map_generator import generate_map
@@ -227,49 +225,6 @@ class TestInviteAndJoinDirect:
         with pytest.raises(ValueError, match="[Ff]ull"):
             await join_game(db_session, game, extra, invite2.token)
 
-
-# ---------------------------------------------------------------------------
-# game_service.select_species
-# ---------------------------------------------------------------------------
-
-
-class TestSelectSpeciesDirect:
-    async def test_select_species_updates_player(self, db_session: AsyncSession):
-        host = await _make_user(db_session, "ss1_h")
-        game = await create_game(db_session, "SSGame", max_players=2, host=host)
-        player = await select_species(db_session, game, host, Species.human)
-        assert player.species == Species.human
-
-    async def test_select_species_duplicate_non_human_raises(self, db_session: AsyncSession):
-        host = await _make_user(db_session, "ss2_h")
-        joiner = await _make_user(db_session, "ss2_j")
-        game = await create_game(db_session, "SSGame2", max_players=2, host=host)
-        invite = await create_invite(db_session, game.id, joiner.email)
-        await join_game(db_session, game, joiner, invite.token)
-
-        await select_species(db_session, game, host, Species.planta)
-        with pytest.raises(ValueError, match="[Aa]lready taken"):
-            await select_species(db_session, game, joiner, Species.planta)
-
-
-    async def test_select_species_duplicate_human_allowed(self, db_session: AsyncSession):
-        host = await _make_user(db_session, "ss2h_h")
-        joiner = await _make_user(db_session, "ss2h_j")
-        game = await create_game(db_session, "SSGame2h", max_players=2, host=host)
-        invite = await create_invite(db_session, game.id, joiner.email)
-        await join_game(db_session, game, joiner, invite.token)
-
-        await select_species(db_session, game, host, Species.human)
-        player = await select_species(db_session, game, joiner, Species.human)
-        assert player.species == Species.human
-
-    async def test_select_species_not_in_game_raises(self, db_session: AsyncSession):
-        host = await _make_user(db_session, "ss3_h")
-        outsider = await _make_user(db_session, "ss3_o")
-        game = await create_game(db_session, "SSGame3", max_players=2, host=host)
-
-        with pytest.raises(ValueError, match="[Nn]ot a player"):
-            await select_species(db_session, game, outsider, Species.planta)
 
 
 # ---------------------------------------------------------------------------

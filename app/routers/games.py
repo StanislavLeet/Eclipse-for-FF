@@ -1,14 +1,11 @@
-import random
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.factions import get_unavailable_factions, list_factions
-from app.data.species import list_species
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.enums import GameStatus, Species
+from app.models.enums import GameStatus
 from app.models.user import User
 from app.schemas.game import (
     BlueprintDefaultInfo,
@@ -25,9 +22,7 @@ from app.schemas.game import (
     PlayerScoreResponse,
     ScoresResponse,
     SelectFaction,
-    SelectSpecies,
     ShipOnTileResponse,
-    SpeciesInfo,
     StructureOnTileResponse,
     SystemResponse,
 )
@@ -45,7 +40,6 @@ from app.services.game_service import (
     join_game,
     request_or_approve_game_deletion,
     select_faction,
-    select_species,
     start_game,
 )
 from app.data.system_tiles import ALL_TILES
@@ -138,23 +132,6 @@ async def _get_game_or_404(db: AsyncSession, game_id: int):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Game not found")
     return game
 
-
-@router.get("/species", response_model=list[SpeciesInfo])
-async def get_species():
-    return [
-        SpeciesInfo(
-            species_id=s.species_id.value,
-            name=s.name,
-            description=s.description,
-            starting_money=s.starting_money,
-            starting_science=s.starting_science,
-            starting_materials=s.starting_materials,
-            homeworld_slots=s.homeworld_slots,
-            starting_ships=s.starting_ships,
-            special_ability=s.special_ability,
-        )
-        for s in list_species()
-    ]
 
 
 @router.get("/factions", response_model=list[FactionInfo])
@@ -281,41 +258,13 @@ async def join_game_endpoint(
     return player
 
 
-@router.post("/{game_id}/select-species", response_model=PlayerResponse)
-async def select_player_species(
-    game_id: int,
-    body: SelectSpecies,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    game = await _get_game_or_404(db, game_id)
-    if game.status != GameStatus.lobby:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Game is not in lobby")
-    players = await get_players_for_game(db, game.id)
-    requested_species = body.species
-    if requested_species == "random":
-        taken_species = {
-            p.species
-            for p in players
-            if p.species is not None and p.species != Species.human
-        }
-        available_species = [
-            species for species in Species if species not in taken_species
-        ]
-        if not available_species:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No species available for random selection",
-            )
-        species = random.choice(available_species)
-    else:
-        species = Species(requested_species)
-
-    try:
-        player = await select_species(db, game=game, user=current_user, species=species)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    return player
+@router.post("/{game_id}/select-species")
+async def select_player_species(game_id: int):
+    """Species selection has been removed. Use POST /games/{game_id}/select-faction instead."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Species selection has been removed. Use /games/{game_id}/select-faction instead.",
+    )
 
 
 @router.post("/{game_id}/start", response_model=GameResponse)

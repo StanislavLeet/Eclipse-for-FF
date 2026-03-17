@@ -10,7 +10,7 @@ from app.models.game import Game, GameStatus
 from app.models.game_action import GameAction
 from app.models.game_deletion import GameDeletionApproval, GameDeletionRequest, GameDeletionRequestStatus
 from app.models.game_invite import GameInvite
-from app.models.player import Player, Species
+from app.models.player import Player
 from app.models.user import User
 from app.models.player_technology import PlayerTechnology
 from app.services.discovery_service import initialize_discovery_deck, initialize_reputation_deck
@@ -110,29 +110,6 @@ async def join_game(db: AsyncSession, game: Game, user: User, token: str | None 
     await db.refresh(player)
     return player
 
-
-async def select_species(
-    db: AsyncSession, game: Game, user: User, species: Species
-) -> Player:
-    player = await get_player_in_game(db, game.id, user.id)
-    if player is None:
-        raise ValueError("Not a player in this game")
-
-    # Check no other player has already chosen this species.
-    # Human is intentionally allowed to be picked by multiple players.
-    players = await get_players_for_game(db, game.id)
-    for p in players:
-        if (
-            species != Species.human
-            and p.id != player.id
-            and p.species == species
-        ):
-            raise ValueError(f"Species '{species.value}' is already taken")
-
-    player.species = species
-    await db.commit()
-    await db.refresh(player)
-    return player
 
 
 async def select_faction(
