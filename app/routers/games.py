@@ -506,7 +506,7 @@ async def get_game_scores(
         PlayerScoreResponse(
             player_id=s["player_id"],
             user_id=s["user_id"],
-            species=s["species"],
+            faction_id=s["faction_id"],
             vp_count=s["vp_count"],
             vp_breakdown=s["vp_breakdown"],
             score_breakdown=s.get("score_breakdown"),

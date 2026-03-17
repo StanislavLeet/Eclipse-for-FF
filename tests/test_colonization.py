@@ -750,13 +750,13 @@ async def _setup_two_player_game(client):
         headers={"Authorization": f"Bearer {t1}"},
     )
     await client.post(
-        f"/games/{game_id}/select-species",
-        json={"species": "human"},
+        f"/games/{game_id}/select-faction",
+        json={"faction_id": "terran_directorate"},
         headers={"Authorization": f"Bearer {t0}"},
     )
     await client.post(
-        f"/games/{game_id}/select-species",
-        json={"species": "planta"},
+        f"/games/{game_id}/select-faction",
+        json={"faction_id": "planta"},
         headers={"Authorization": f"Bearer {t1}"},
     )
     start = await client.post(

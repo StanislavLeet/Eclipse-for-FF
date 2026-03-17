@@ -42,9 +42,9 @@ async def full_setup(
     client: AsyncClient, tag: str, num_players: int = 2
 ) -> tuple[list[str], dict]:
     """Create a started game with `num_players` and return (tokens, game_dict)."""
-    species_cycle = [
-        "human", "planta", "mechanema", "orion_hegemony",
-        "eridani_empire", "hydran_progress",
+    faction_cycle = [
+        "terran_directorate", "planta", "mechanema", "orion_hegemony",
+        "hydran_progress", "exiles",
     ]
     tokens = []
     for i in range(num_players):
@@ -76,8 +76,8 @@ async def full_setup(
 
     for i in range(num_players):
         await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species_cycle[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": faction_cycle[i]},
             headers=auth(tokens[i]),
         )
 
@@ -132,17 +132,17 @@ class TestFullGameSetup:
         )
         assert join.status_code == 201
 
-        # Both select species
+        # Both select faction
         s0 = await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth(t0),
         )
         assert s0.status_code == 200
 
         s1 = await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "planta"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth(t1),
         )
         assert s1.status_code == 200

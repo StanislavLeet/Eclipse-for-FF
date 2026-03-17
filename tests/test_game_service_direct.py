@@ -38,6 +38,7 @@ from app.services.game_service import (
     get_player_in_game,
     get_players_for_game,
     join_game,
+    select_faction,
     select_species,
     start_game,
 )
@@ -69,10 +70,10 @@ async def _make_user(db: AsyncSession, tag: str) -> User:
 async def _make_game_with_two_players(
     db: AsyncSession,
     tag: str,
-    species_a: Species = Species.human,
-    species_b: Species = Species.planta,
+    faction_a: str = "terran_directorate",
+    faction_b: str = "planta",
 ) -> tuple[Game, User, User, Player, Player]:
-    """Create a lobby game with two players."""
+    """Create a lobby game with two players, each with a faction selected."""
     host = await _make_user(db, f"{tag}_h")
     joiner = await _make_user(db, f"{tag}_j")
 
@@ -82,8 +83,8 @@ async def _make_game_with_two_players(
     player_b = await join_game(db, game, joiner, invite.token)
 
     player_a = await get_player_in_game(db, game.id, host.id)
-    player_a = await select_species(db, game, host, species_a)
-    player_b = await select_species(db, game, joiner, species_b)
+    player_a = await select_faction(db, game, host, faction_a)
+    player_b = await select_faction(db, game, joiner, faction_b)
 
     return game, host, joiner, player_a, player_b
 
@@ -296,19 +297,19 @@ class TestStartGameDirect:
     async def test_start_game_too_few_players_raises(self, db_session: AsyncSession):
         host = await _make_user(db_session, "start3_h")
         game = await create_game(db_session, "TooFew", max_players=2, host=host)
-        await select_species(db_session, game, host, Species.human)
+        await select_faction(db_session, game, host, "terran_directorate")
 
         with pytest.raises(ValueError, match="[Aa]t least 2"):
             await start_game(db_session, game, host)
 
-    async def test_start_game_missing_species_raises(self, db_session: AsyncSession):
+    async def test_start_game_missing_faction_raises(self, db_session: AsyncSession):
         host = await _make_user(db_session, "start4_h")
         joiner = await _make_user(db_session, "start4_j")
-        game = await create_game(db_session, "NoSpecies", max_players=2, host=host)
+        game = await create_game(db_session, "NoFaction", max_players=2, host=host)
         invite = await create_invite(db_session, game.id, joiner.email)
         await join_game(db_session, game, joiner, invite.token)
-        await select_species(db_session, game, host, Species.human)
-        # joiner has no species
+        await select_faction(db_session, game, host, "terran_directorate")
+        # joiner has no faction_id
 
         with pytest.raises(ValueError, match="[Ff]action"):
             await start_game(db_session, game, host)
@@ -340,7 +341,7 @@ class TestGenerateMapDirect:
         db: AsyncSession,
         tag: str,
         num_players: int,
-        species_list: list[Species],
+        faction_list: list[str],
     ) -> tuple[Game, list[Player]]:
         """Create game + players without starting; return game and players."""
         users = [await _make_user(db, f"map_{tag}_{i}") for i in range(num_players)]
@@ -360,7 +361,7 @@ class TestGenerateMapDirect:
             p = Player(
                 game_id=game.id,
                 user_id=user.id,
-                species=species_list[i],
+                faction_id=faction_list[i],
                 turn_order=i,
             )
             db.add(p)
@@ -379,7 +380,7 @@ class TestGenerateMapDirect:
         from app.models.hex_tile import HexTile
 
         game, players = await self._create_game_with_players(
-            db_session, "2p", 2, [Species.human, Species.planta]
+            db_session, "2p", 2, ["terran_directorate", "planta"]
         )
         await generate_map(db_session, game.id, players)
         await db_session.flush()
@@ -402,7 +403,7 @@ class TestGenerateMapDirect:
             db_session,
             "3p",
             3,
-            [Species.human, Species.planta, Species.mechanema],
+            ["terran_directorate", "planta", "mechanema"],
         )
         await generate_map(db_session, game.id, players)
         await db_session.flush()
@@ -416,7 +417,7 @@ class TestGenerateMapDirect:
 
     async def test_generate_map_invalid_player_count_raises(self, db_session: AsyncSession):
         game, players = await self._create_game_with_players(
-            db_session, "inv", 2, [Species.human, Species.planta]
+            db_session, "inv", 2, ["terran_directorate", "planta"]
         )
         # Create fake 1-player list to trigger the ValueError
         single_player = players[:1]
@@ -439,8 +440,8 @@ class TestTurnEngineDirect:
         game = await create_game(db, f"te-game-{tag}", max_players=2, host=host)
         invite = await create_invite(db, game.id, joiner.email)
         await join_game(db, game, joiner, invite.token)
-        await select_species(db, game, host, Species.human)
-        await select_species(db, game, joiner, Species.planta)
+        await select_faction(db, game, host, "terran_directorate")
+        await select_faction(db, game, joiner, "planta")
         started = await start_game(db, game, host)
         players_list = await get_players_for_game(db, started.id)
         return started, players_list
@@ -534,7 +535,7 @@ class TestTurnEngineDirect:
         db_session.add(game)
         await db_session.flush()
         player = Player(
-            game_id=game.id, user_id=user.id, species=Species.human,
+            game_id=game.id, user_id=user.id, faction_id="terran_directorate",
             turn_order=0, is_active_turn=True, has_passed=False
         )
         db_session.add(player)

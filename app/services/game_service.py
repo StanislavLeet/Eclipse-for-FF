@@ -174,12 +174,10 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     if len(players) < 2:
         raise ValueError("Need at least 2 players to start")
 
-    # Accept either the legacy species field or the new faction_id field so
-    # that existing tests using select_species continue to pass during the
-    # transition period (see CLAUDE.md pitfall #5, Task 4 notes).
-    players_without_faction = [
-        p for p in players if p.faction_id is None and p.species is None
-    ]
+    # faction_id is the single canonical runtime identity for active games.
+    # Species-only state (p.species set, p.faction_id None) is no longer
+    # accepted as a substitute; all players must have a valid faction_id.
+    players_without_faction = [p for p in players if p.faction_id is None]
     if players_without_faction:
         raise ValueError("All players must select a faction before starting")
 

@@ -373,13 +373,13 @@ class TestSelectSpecies:
             headers=auth_headers(p2_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(p2_token),
         )
         await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(host_token))
@@ -424,13 +424,13 @@ class TestStartGame:
             headers=auth_headers(p2_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(p2_token),
         )
 
@@ -560,13 +560,13 @@ class TestDeleteGame:
             headers=auth_headers(player_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(player_token),
         )
         await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(host_token))
@@ -603,13 +603,13 @@ class TestDeleteGame:
             headers=auth_headers(player_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(player_token),
         )
         await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(host_token))
@@ -639,13 +639,13 @@ class TestDeleteGame:
             headers=auth_headers(player_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "human"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game['id']}/select-species",
-            json={"species": "planta"},
+            f"/games/{game['id']}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(player_token),
         )
         await db_client.post(f"/games/{game['id']}/start", headers=auth_headers(host_token))

@@ -286,7 +286,7 @@ async def get_scores(db: AsyncSession, game_id: int) -> list[dict]:
             {
                 "player_id": player.id,
                 "user_id": player.user_id,
-                "species": player.species.value if player.species else None,
+                "faction_id": player.faction_id,
                 "vp_count": player.vp_count,
                 "score_breakdown": player.score_breakdown,
                 "vp_breakdown": player.vp_breakdown,

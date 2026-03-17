@@ -110,7 +110,7 @@ def auth(token: str) -> dict:
 
 
 async def setup_started_game(client: AsyncClient, num_players: int = 2) -> tuple[list[str], dict]:
-    species = ["human", "planta", "mechanema", "orion_hegemony"][:num_players]
+    factions = ["terran_directorate", "planta", "mechanema", "orion_hegemony"][:num_players]
     tokens = []
     for i in range(num_players):
         t = await register_and_login(
@@ -140,8 +140,8 @@ async def setup_started_game(client: AsyncClient, num_players: int = 2) -> tuple
 
     for i in range(num_players):
         await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": factions[i]},
             headers=auth(tokens[i]),
         )
 

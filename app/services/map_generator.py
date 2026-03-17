@@ -136,17 +136,11 @@ def validate_placement_wormholes(
 
 
 def _faction_key(player: Player) -> str:
-    """Return the faction/species key to use for tile lookups.
-
-    Prefers faction_id (rules-accurate, Task 4+) and falls back to the legacy
-    species enum value so existing data continues to work.
-    """
+    """Return the faction_id for tile lookups. faction_id is required."""
     if player.faction_id:
         return player.faction_id
-    if player.species is not None:
-        return player.species.value
     raise ValueError(
-        f"Player {player.id} has neither faction_id nor species set; "
+        f"Player {player.id} has no faction_id set; "
         "cannot assign homeworld/starting-sector tiles."
     )
 

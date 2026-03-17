@@ -169,7 +169,7 @@ class PlayerScoreResponse(BaseModel):
 
     player_id: int
     user_id: int
-    species: Optional[Species]
+    faction_id: Optional[str] = None
     vp_count: int
     vp_breakdown: Optional[dict] = None
     score_breakdown: Optional[dict] = None

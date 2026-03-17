@@ -47,6 +47,9 @@ class FactionData:
     # defined in app/data/technologies.py (Task 9).
     starting_technologies: list[str]
 
+    # Ships placed on the homeworld hex at game start: ship_type -> count.
+    starting_ships: dict[str, int]
+
     # Default blueprint component lists per ship type.
     blueprint_defaults: list[BlueprintDefault]
 
@@ -113,6 +116,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=3,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -144,6 +148,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=2,
         colony_ships=2,
         starting_technologies=["nuclear_drive", "nuclear_source"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -176,6 +181,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=2,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -207,6 +213,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=3,
         colony_ships=0,
         starting_technologies=["nuclear_source"],
+        starting_ships={},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -239,6 +246,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=4,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source", "artifact_key"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -271,6 +279,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=6,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source"],
+        starting_ships={"interceptor": 2, "cruiser": 1},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,
@@ -302,6 +311,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=4,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             # Orion interceptors use electron_drive (cheaper power cost) so they can
             # mount a second ion_cannon while remaining power-valid.
@@ -338,6 +348,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_science=3,
         starting_materials=3,
         colony_ships=3,
+        starting_ships={"interceptor": 2, "starbase": 2},
         starting_technologies=["nuclear_drive", "nuclear_source", "conifold_field"],
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
@@ -376,6 +387,7 @@ FACTION_DATA: dict[str, FactionData] = {
         starting_materials=2,
         colony_ships=3,
         starting_technologies=["nuclear_drive", "nuclear_source", "quantum_grid"],
+        starting_ships={"interceptor": 2},
         blueprint_defaults=[
             _DEFAULT_INTERCEPTOR,
             _DEFAULT_CRUISER,

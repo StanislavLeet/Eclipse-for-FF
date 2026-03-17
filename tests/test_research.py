@@ -53,22 +53,22 @@ def auth_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-SPECIES_CYCLE = [
-    "human",
+FACTION_CYCLE = [
+    "terran_directorate",
     "planta",
     "mechanema",
     "orion_hegemony",
-    "eridani_empire",
     "hydran_progress",
+    "exiles",
 ]
 
 
 async def setup_started_game(
-    client: AsyncClient, num_players: int = 2, species_list: list[str] | None = None
+    client: AsyncClient, num_players: int = 2, faction_list: list[str] | None = None
 ) -> tuple[list[str], dict]:
     """Create, populate, and start a game. Returns (tokens, game_dict)."""
-    if species_list is None:
-        species_list = SPECIES_CYCLE[:num_players]
+    if faction_list is None:
+        faction_list = FACTION_CYCLE[:num_players]
 
     tokens = []
     emails = [f"rsch_p{i}@example.com" for i in range(num_players)]
@@ -101,8 +101,8 @@ async def setup_started_game(
 
     for i in range(num_players):
         await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species_list[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": faction_list[i]},
             headers=auth_headers(tokens[i]),
         )
 
@@ -514,7 +514,7 @@ class TestResearchActionAPI:
         tokens, game = await setup_started_game(
             db_client,
             num_players=2,
-            species_list=["human", "planta"],
+            faction_list=["terran_directorate", "planta"],
         )
         game_id = game["id"]
 
@@ -531,7 +531,7 @@ class TestResearchActionAPI:
         tokens, game = await setup_started_game(
             db_client,
             num_players=2,
-            species_list=["planta", "human"],
+            faction_list=["planta", "terran_directorate"],
         )
         game_id = game["id"]
 
@@ -574,7 +574,7 @@ class TestResearchActionAPI:
         self, db_client: AsyncClient
     ):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -598,8 +598,10 @@ class TestResearchActionAPI:
 # ---------------------------------------------------------------------------
 
 class TestTechnologiesEndpoint:
-    async def test_empty_technologies_on_game_start(self, db_client: AsyncClient):
-        tokens, game = await setup_started_game(db_client, num_players=2)
+    async def test_starting_technologies_on_game_start(self, db_client: AsyncClient):
+        tokens, game = await setup_started_game(
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
+        )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
 
@@ -608,11 +610,14 @@ class TestTechnologiesEndpoint:
             headers=auth_headers(tokens[0]),
         )
         assert resp.status_code == 200
-        assert resp.json() == []
+        tech_ids = {t["tech_id"] for t in resp.json()}
+        # terran_directorate starts with nuclear_drive and nuclear_source
+        assert "nuclear_drive" in tech_ids
+        assert "nuclear_source" in tech_ids
 
     async def test_technologies_listed_after_research(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -629,11 +634,13 @@ class TestTechnologiesEndpoint:
         )
         assert resp.status_code == 200
         techs = resp.json()
-        assert len(techs) == 1
-        assert techs[0]["tech_id"] == "ion_cannon"
-        assert techs[0]["tech_name"] == "Ion Cannon"
-        assert techs[0]["category"] == "military"
-        assert techs[0]["acquired_round"] == 1
+        tech_ids = {t["tech_id"] for t in techs}
+        # terran_directorate starts with nuclear_drive + nuclear_source; ion_cannon added by research
+        assert "ion_cannon" in tech_ids
+        ion_tech = next(t for t in techs if t["tech_id"] == "ion_cannon")
+        assert ion_tech["tech_name"] == "Ion Cannon"
+        assert ion_tech["category"] == "military"
+        assert ion_tech["acquired_round"] == 1
 
     async def test_technologies_endpoint_requires_auth(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(db_client, num_players=2)
@@ -706,7 +713,7 @@ class TestTechnologiesEndpoint:
 class TestAvailableTechnologiesEndpoint:
     async def test_available_techs_excludes_owned(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -755,7 +762,7 @@ class TestAvailableTechnologiesEndpoint:
 
     async def test_available_techs_shows_effective_cost(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -774,7 +781,7 @@ class TestAvailableTechnologiesEndpoint:
         self, db_client: AsyncClient
     ):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["hydran_progress", "planta"]
+            db_client, num_players=2, faction_list=["hydran_progress", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)

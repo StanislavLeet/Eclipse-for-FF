@@ -59,14 +59,14 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `alembic/versions/00x_rules_normalization.py`
 - Create: `tests/rules/test_player_model_normalization.py`
 
-- [ ] Make `faction_id` the single canonical runtime identity field for players in active games
-- [ ] Remove `species` as an active gameplay authority rather than keeping species and faction side by side in runtime logic
-- [ ] Keep migration compatibility only as far as needed to transition existing local data; do not preserve a second gameplay path
-- [ ] Normalize persisted player state for `passed`, `action_token_state`, `traitor_token`, `eliminated`, and final score breakdown so names and semantics match across model, schema, and service layers
-- [ ] Add validation so a game cannot start or continue through rules-critical flows with unresolved legacy species-only player state
-- [ ] Remove schema/service/router fallback behavior that silently maps species selection into faction selection behind the scenes
-- [ ] Write tests: faction-only active identity, invalid mixed-state rejection, migration integrity, schema serialization correctness
-- [ ] Run test suite - must pass before task 3
+- [x] Make `faction_id` the single canonical runtime identity field for players in active games
+- [x] Remove `species` as an active gameplay authority rather than keeping species and faction side by side in runtime logic
+- [x] Keep migration compatibility only as far as needed to transition existing local data; do not preserve a second gameplay path
+- [x] Normalize persisted player state for `passed`, `action_token_state`, `traitor_token`, `eliminated`, and final score breakdown so names and semantics match across model, schema, and service layers
+- [x] Add validation so a game cannot start or continue through rules-critical flows with unresolved legacy species-only player state
+- [x] Remove schema/service/router fallback behavior that silently maps species selection into faction selection behind the scenes
+- [x] Write tests: faction-only active identity, invalid mixed-state rejection, migration integrity, schema serialization correctness
+- [x] Run test suite - must pass before task 3
 
 ### Task 3: Remove Legacy Species Selection from Lobby and Start Flow
 

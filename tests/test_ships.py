@@ -54,22 +54,22 @@ def auth_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-SPECIES_CYCLE = [
-    "human",
+FACTION_CYCLE = [
+    "terran_directorate",
     "planta",
     "mechanema",
     "orion_hegemony",
-    "eridani_empire",
     "hydran_progress",
+    "exiles",
 ]
 
 
 async def setup_started_game(
-    client: AsyncClient, num_players: int = 2, species_list: list[str] | None = None
+    client: AsyncClient, num_players: int = 2, faction_list: list[str] | None = None
 ) -> tuple[list[str], dict]:
     """Create, populate, and start a game. Returns (tokens, game_dict)."""
-    if species_list is None:
-        species_list = SPECIES_CYCLE[:num_players]
+    if faction_list is None:
+        faction_list = FACTION_CYCLE[:num_players]
 
     tokens = []
     emails = [f"ship_p{i}@example.com" for i in range(num_players)]
@@ -102,8 +102,8 @@ async def setup_started_game(
 
     for i in range(num_players):
         await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species_list[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": faction_list[i]},
             headers=auth_headers(tokens[i]),
         )
 
@@ -592,7 +592,7 @@ class TestBlueprintsEndpoint:
 class TestUpgradeActionAPI:
     async def test_upgrade_action_no_tech_components(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
 
@@ -610,7 +610,7 @@ class TestUpgradeActionAPI:
 
     async def test_upgrade_action_with_tech_unlocked(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["hydran_progress", "planta"]
+            db_client, num_players=2, faction_list=["hydran_progress", "planta"]
         )
         game_id = game["id"]
 
@@ -697,7 +697,7 @@ class TestUpgradeActionAPI:
 class TestBuildActionAPI:
     async def test_build_creates_ship_record(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["mechanema", "planta"]
+            db_client, num_players=2, faction_list=["mechanema", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -723,7 +723,7 @@ class TestBuildActionAPI:
 
     async def test_build_deducts_materials(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["mechanema", "planta"]
+            db_client, num_players=2, faction_list=["mechanema", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -751,7 +751,7 @@ class TestBuildActionAPI:
 
     async def test_build_insufficient_materials_rejected(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
 
@@ -771,7 +771,7 @@ class TestBuildActionAPI:
 class TestShipsEndpoint:
     async def test_starting_ships_present_after_game_start(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -788,7 +788,7 @@ class TestShipsEndpoint:
 
     async def test_planta_has_no_starting_ships(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         planta_player = next(p for p in game["players"] if p["turn_order"] == 1)
@@ -821,7 +821,7 @@ class TestShipsEndpoint:
 
     async def test_ships_have_hp_remaining(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["human", "planta"]
+            db_client, num_players=2, faction_list=["terran_directorate", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)
@@ -836,7 +836,7 @@ class TestShipsEndpoint:
 
     async def test_mechanema_has_interceptors_and_cruiser(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(
-            db_client, num_players=2, species_list=["mechanema", "planta"]
+            db_client, num_players=2, faction_list=["mechanema", "planta"]
         )
         game_id = game["id"]
         host_player = next(p for p in game["players"] if p["turn_order"] == 0)

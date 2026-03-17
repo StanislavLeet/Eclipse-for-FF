@@ -649,5 +649,5 @@ async def test_player_without_faction_raises(db_session):
     db_session.add_all(players)
     await db_session.flush()
 
-    with pytest.raises(ValueError, match="neither faction_id nor species"):
+    with pytest.raises(ValueError, match="no faction_id set"):
         await generate_map(db_session, game.id, players)

@@ -164,9 +164,9 @@ async def _setup_two_player_game(db_client: AsyncClient) -> tuple[str, str, dict
         f"/games/{game_id}/join", json={"token": inv.json()["token"]}, headers=ah(p2_token)
     )
 
-    # Select species
-    await db_client.post(f"/games/{game_id}/select-species", json={"species": "human"}, headers=ah(host_token))
-    await db_client.post(f"/games/{game_id}/select-species", json={"species": "planta"}, headers=ah(p2_token))
+    # Select faction
+    await db_client.post(f"/games/{game_id}/select-faction", json={"faction_id": "terran_directorate"}, headers=ah(host_token))
+    await db_client.post(f"/games/{game_id}/select-faction", json={"faction_id": "planta"}, headers=ah(p2_token))
 
     # Start game
     start = await db_client.post(f"/games/{game_id}/start", headers=ah(host_token))
@@ -182,9 +182,9 @@ class TestMapGenerationForPlayerCounts:
         self, db_client: AsyncClient, n: int
     ) -> tuple[str, int]:
         """Helper: create and start a game with n players. Returns (host_token, game_id)."""
-        species_list = [
-            "human", "planta", "mechanema", "eridani_empire",
-            "hydran_progress", "descendants_of_draco",
+        faction_list = [
+            "terran_directorate", "planta", "mechanema", "hydran_progress",
+            "orion_hegemony", "descendants_of_draco",
         ]
         tokens = []
         for i in range(n):
@@ -214,8 +214,8 @@ class TestMapGenerationForPlayerCounts:
 
         for i in range(n):
             await db_client.post(
-                f"/games/{game_id}/select-species",
-                json={"species": species_list[i]},
+                f"/games/{game_id}/select-faction",
+                json={"faction_id": faction_list[i]},
                 headers=ah(tokens[i]),
             )
 

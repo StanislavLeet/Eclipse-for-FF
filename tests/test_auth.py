@@ -180,7 +180,7 @@ class TestAccessControl:
         assert resp.status_code == 403
 
     async def test_host_can_start_game_after_setup(self, db_client: AsyncClient):
-        """Host can start a game once all players have selected a species."""
+        """Host can start a game once all players have selected a faction."""
         host_token, other_token, game_id = await self._setup_lobby(db_client)
 
         await db_client.post(
@@ -188,15 +188,15 @@ class TestAccessControl:
             json={},
             headers=auth_headers(other_token),
         )
-        # Both players select species
+        # Both players select faction
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "eridani_empire"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(other_token),
         )
 
@@ -220,16 +220,16 @@ class TestAccessControl:
         )
         game_id = game_resp.json()["id"]
 
-        # p2 joins and both select species, then host starts
+        # p2 joins and both select faction, then host starts
         await db_client.post(f"/games/{game_id}/join", json={}, headers=auth_headers(p2_token))
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "eridani_empire"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(p2_token),
         )
         await db_client.post(f"/games/{game_id}/start", headers=auth_headers(host_token))
@@ -252,13 +252,13 @@ class TestAccessControl:
 
         await db_client.post(f"/games/{game_id}/join", json={}, headers=auth_headers(p2_token))
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "eridani_empire"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(p2_token),
         )
         await db_client.post(f"/games/{game_id}/start", headers=auth_headers(host_token))
@@ -283,13 +283,13 @@ class TestAccessControl:
 
         await db_client.post(f"/games/{game_id}/join", json={}, headers=auth_headers(p2_token))
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "human"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
             headers=auth_headers(host_token),
         )
         await db_client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": "eridani_empire"},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "planta"},
             headers=auth_headers(p2_token),
         )
         await db_client.post(f"/games/{game_id}/start", headers=auth_headers(host_token))

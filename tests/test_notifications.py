@@ -32,7 +32,7 @@ async def setup_started_game(
     tokens: list[str] = []
     emails = [f"notif{i}@example.com" for i in range(num_players)]
     usernames = [f"notifuser{i}" for i in range(num_players)]
-    species = ["human", "planta", "mechanema", "orion_hegemony"]
+    factions = ["terran_directorate", "planta", "mechanema", "orion_hegemony"]
 
     for i in range(num_players):
         token = await register_and_login(client, emails[i], usernames[i])
@@ -63,8 +63,8 @@ async def setup_started_game(
 
     for i in range(num_players):
         resp = await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": factions[i]},
             headers=auth_headers(tokens[i]),
         )
         assert resp.status_code == 200

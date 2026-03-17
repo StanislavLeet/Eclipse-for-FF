@@ -16,12 +16,12 @@ def auth_headers(token: str) -> dict:
 
 
 async def setup_started_game(client: AsyncClient, num_players: int = 2) -> tuple[list[str], dict]:
-    """Create a game with num_players all having species selected, then start it.
+    """Create a game with num_players all having a faction selected, then start it.
     Returns (list of tokens, game dict)."""
     tokens = []
     emails = [f"p{i}@example.com" for i in range(num_players)]
     usernames = [f"player{i}" for i in range(num_players)]
-    species = ["human", "planta", "mechanema", "orion_hegemony", "eridani_empire", "hydran_progress"]
+    factions = ["terran_directorate", "planta", "mechanema", "orion_hegemony", "hydran_progress", "exiles"]
 
     # Register all players
     for i in range(num_players):
@@ -55,11 +55,11 @@ async def setup_started_game(client: AsyncClient, num_players: int = 2) -> tuple
         )
         assert join_resp.status_code == 201
 
-    # All players select species
+    # All players select faction
     for i in range(num_players):
         resp = await client.post(
-            f"/games/{game_id}/select-species",
-            json={"species": species[i]},
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": factions[i]},
             headers=auth_headers(tokens[i]),
         )
         assert resp.status_code == 200

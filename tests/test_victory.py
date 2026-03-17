@@ -368,15 +368,15 @@ async def _setup_active_game(client: AsyncClient) -> tuple[int, str, str]:
         headers={"Authorization": f"Bearer {token2}"},
     )
 
-    # Both select species
+    # Both select faction
     await client.post(
-        f"/games/{game_id}/select-species",
-        json={"species": "human"},
+        f"/games/{game_id}/select-faction",
+        json={"faction_id": "terran_directorate"},
         headers={"Authorization": f"Bearer {token1}"},
     )
     await client.post(
-        f"/games/{game_id}/select-species",
-        json={"species": "mechanema"},
+        f"/games/{game_id}/select-faction",
+        json={"faction_id": "mechanema"},
         headers={"Authorization": f"Bearer {token2}"},
     )
 
