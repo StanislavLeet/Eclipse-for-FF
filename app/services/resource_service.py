@@ -6,9 +6,9 @@ Each player has:
   money / science / materials   – the three resource currencies
   population_cubes              – supply of cubes keyed by resource type
                                   ("money", "science", "materials")
-  colony_ships                  – token count for colonization actions
+  colony_ships                  – token count for colonization actions;
+                                  refreshed to faction starting count each upkeep
   influence_discs_total/used    – disc tracking for the action cost system
-  tradespheres                  – each adds 1 money per upkeep round
 
 Starting economy is allocated exclusively from faction data (faction_id →
 FACTION_DATA). Species-based economy lookup has been removed; all players in
@@ -22,19 +22,20 @@ from app.models.player import Player
 from app.models.player_economy import PlayerEconomy
 from app.models.player_resources import PlayerResources
 
-# Material cost to build each ship type (standard Eclipse rules)
+# Material cost to build each ship type (standard Eclipse rules).
+# Colony ships are supply tokens refreshed during upkeep — they are NOT
+# built through the Build action and are excluded from this catalog.
 BUILD_COSTS: dict[str, int] = {
     "interceptor": 3,
     "cruiser": 5,
     "dreadnought": 8,
     "starbase": 3,
-    "colony_ship": 2,
 }
 
 # Default starting population cube supply per resource type
 _DEFAULT_POPULATION_CUBES: dict[str, int] = {"money": 3, "science": 3, "materials": 3}
 
-# Default colony ship count when neither faction_id nor species supplies the value
+# Default colony ship count when no faction data is found (defensive fallback only)
 _DEFAULT_COLONY_SHIPS: int = 3
 
 
@@ -185,8 +186,6 @@ async def get_player_economy(player_id: int, db: AsyncSession) -> PlayerEconomy 
         return None
 
     projected_income = await calculate_colony_income(db, player_id)
-    # Tradespheres each contribute 1 money per upkeep
-    projected_income["money"] += resources.tradespheres
 
     owned_hexes = await count_colony_discs_for_player(db, player_id)
     influence_upkeep = owned_hexes
@@ -207,7 +206,6 @@ async def get_player_economy(player_id: int, db: AsyncSession) -> PlayerEconomy 
         projected_income=projected_income,
         influence_upkeep=influence_upkeep,
         net_money_next_upkeep=net_money,
-        tradespheres=resources.tradespheres,
     )
 
 
@@ -219,7 +217,7 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     """Apply upkeep for a single player.
 
     Steps:
-    1. Add income: tradespheres (1 money each) + colony planet income
+    1. Add income from colony planet population cubes
     2. Deduct influence costs for colony hexes at 1 money each
     3. Handle bankruptcy: remove colony hexes if player cannot pay
     4. Return action-tile influence discs to player's supply
@@ -238,7 +236,7 @@ async def perform_upkeep_for_player(player_id: int, db: AsyncSession) -> dict:
     # Colony income from placed population cubes
     colony_income = await calculate_colony_income(db, player_id)
 
-    money_income = resources.tradespheres + colony_income["money"]
+    money_income = colony_income["money"]
     science_income = colony_income["science"]
     materials_income = colony_income["materials"]
 

@@ -177,7 +177,6 @@ async def get_player_resources_endpoint(
         "science": resources.science,
         "materials": resources.materials,
         "population_cubes": resources.population_cubes,
-        "tradespheres": resources.tradespheres,
         "influence_discs_total": resources.influence_discs_total,
         "influence_discs_used": resources.influence_discs_used,
     }
@@ -245,7 +244,6 @@ async def get_player_economy_endpoint(
         "influence_discs_used": economy.influence_discs_used,
         "influence_discs_remaining": economy.influence_discs_remaining,
         "population_cubes": economy.population_cubes,
-        "tradespheres": economy.tradespheres,
         "projected_income": economy.projected_income,
         "influence_upkeep": economy.influence_upkeep,
         "net_money_next_upkeep": economy.net_money_next_upkeep,

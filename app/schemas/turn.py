@@ -32,7 +32,6 @@ class PlayerResourceResponse(BaseModel):
     science: int
     materials: int
     population_cubes: dict[str, int]
-    tradespheres: int
     influence_discs_total: int
     influence_discs_used: int
 
@@ -75,7 +74,6 @@ class PlayerEconomyResponse(BaseModel):
     influence_discs_used: int
     influence_discs_remaining: int
     population_cubes: dict[str, int]
-    tradespheres: int
     projected_income: dict[str, int]
     influence_upkeep: int
     net_money_next_upkeep: int

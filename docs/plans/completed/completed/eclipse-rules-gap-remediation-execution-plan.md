@@ -119,15 +119,15 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `tests/rules/test_economy.py`
 - Modify: `tests/rules/test_colonization.py`
 
-- [ ] Remove runtime economy abstractions that are not part of the canonical rule model, including active `tradespheres` behavior if it still drives live game logic
-- [ ] Remove `colony_ship` from build-cost catalogs and from any flow that treats colony ships as ordinary buildable units
-- [ ] Remove any remaining species-based fallback from faction starting economy setup
-- [ ] Recalculate upkeep from the real player-board economy model rather than from simplified ownership heuristics
-- [ ] Reconfirm occupied population slots, influence upkeep, colony ship refresh, and graveyard/storage handling against the rule book
-- [ ] Keep resource spending validation and mutation atomic and tied only to canonical economy state
-- [ ] Expose a player economy API payload that reflects the real rules model and is stable for frontend use
-- [ ] Write tests: faction starting economy, no buildable colony ships, no runtime tradespheres dependency, upkeep calculation, colony ship refresh, graveyard/storage handling
-- [ ] Run test suite - must pass before task 6
+- [x] Remove runtime economy abstractions that are not part of the canonical rule model, including active `tradespheres` behavior if it still drives live game logic
+- [x] Remove `colony_ship` from build-cost catalogs and from any flow that treats colony ships as ordinary buildable units
+- [x] Remove any remaining species-based fallback from faction starting economy setup
+- [x] Recalculate upkeep from the real player-board economy model rather than from simplified ownership heuristics
+- [x] Reconfirm occupied population slots, influence upkeep, colony ship refresh, and graveyard/storage handling against the rule book
+- [x] Keep resource spending validation and mutation atomic and tied only to canonical economy state
+- [x] Expose a player economy API payload that reflects the real rules model and is stable for frontend use
+- [x] Write tests: faction starting economy, no buildable colony ships, no runtime tradespheres dependency, upkeep calculation, colony ship refresh, graveyard/storage handling
+- [x] Run test suite - must pass before task 6
 
 ### Task 6: Correct Research Cost Floors and Rare Technology Handling
 

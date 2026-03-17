@@ -612,7 +612,9 @@ class TestResearchCost:
 # ---------------------------------------------------------------------------
 
 class TestUpkeepCalculation:
-    async def test_upkeep_adds_tradesphere_income(self, db_session: AsyncSession):
+    async def test_upkeep_with_no_colonies_no_income(self, db_session: AsyncSession):
+        """Upkeep gives zero income when player has no colony planets.
+        Tradespheres no longer contribute to income (non-canonical abstraction removed)."""
         from app.models.player import Player
         from app.models.game import Game, GameStatus
         from app.models.user import User
@@ -634,8 +636,8 @@ class TestUpkeepCalculation:
             money=3,
             science=3,
             materials=3,
-            population_cubes={"orbital": 5, "advanced": 5, "gauss": 5},
-            tradespheres=2,  # 2 tradespheres = 2 money income
+            population_cubes={"money": 3, "science": 3, "materials": 3},
+            tradespheres=2,  # stored in DB but no longer drives upkeep income
             influence_discs_total=11,
             influence_discs_used=3,
         )
@@ -644,11 +646,11 @@ class TestUpkeepCalculation:
 
         result = await perform_upkeep_for_player(player.id, db_session)
 
-        assert result["money_gained"] == 2
+        assert result["money_gained"] == 0  # no colony income; tradespheres inactive
         assert result["bankrupt"] is False
 
         updated = await get_player_resources(player.id, db_session)
-        assert updated.money == 5  # 3 + 2
+        assert updated.money == 3  # unchanged
         assert updated.influence_discs_used == 0  # action discs returned
 
     async def test_upkeep_with_no_income_does_nothing(self, db_session: AsyncSession):
@@ -711,15 +713,15 @@ class TestUpkeepCalculation:
         r1 = PlayerResources(
             player_id=p1.id,
             money=3, science=3, materials=3,
-            population_cubes={"orbital": 5, "advanced": 5, "gauss": 5},
-            tradespheres=1,
+            population_cubes={"money": 3, "science": 3, "materials": 3},
+            tradespheres=0,
             influence_discs_total=11, influence_discs_used=2,
         )
         r2 = PlayerResources(
             player_id=p2.id,
             money=6, science=6, materials=6,
-            population_cubes={"orbital": 5, "advanced": 5, "gauss": 5},
-            tradespheres=3,
+            population_cubes={"money": 3, "science": 3, "materials": 3},
+            tradespheres=0,
             influence_discs_total=11, influence_discs_used=5,
         )
         db_session.add_all([r1, r2])
@@ -730,9 +732,9 @@ class TestUpkeepCalculation:
         updated_r1 = await get_player_resources(p1.id, db_session)
         updated_r2 = await get_player_resources(p2.id, db_session)
 
-        assert updated_r1.money == 4  # 3 + 1 tradesphere
+        assert updated_r1.money == 3  # no colony income; money unchanged
         assert updated_r1.influence_discs_used == 0
-        assert updated_r2.money == 9  # 6 + 3 tradespheres
+        assert updated_r2.money == 6  # no colony income; money unchanged
         assert updated_r2.influence_discs_used == 0
 
 
@@ -757,11 +759,12 @@ class TestResourceEndpoint:
         assert "science" in data
         assert "materials" in data
         assert "population_cubes" in data
-        assert "tradespheres" in data
         assert "influence_discs_total" in data
         assert "influence_discs_used" in data
         assert "influence_discs_remaining" in data
         assert data["influence_discs_remaining"] == data["influence_discs_total"] - data["influence_discs_used"]
+        # tradespheres removed from canonical API response (non-canonical abstraction)
+        assert "tradespheres" not in data
 
     async def test_get_resources_requires_auth(self, db_client: AsyncClient):
         tokens, game = await setup_started_game(db_client, num_players=2)

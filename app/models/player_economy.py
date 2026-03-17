@@ -24,6 +24,7 @@ class PlayerEconomy:
         Current resource totals in the player's treasury.
     colony_ships
         Colony ship tokens currently available in reserve.
+        Refreshed to the faction's starting count each upkeep round.
     influence_discs_total / used / remaining
         Disc accounting from the player board.
     population_cubes
@@ -39,8 +40,6 @@ class PlayerEconomy:
     net_money_next_upkeep
         Convenience field: projected_income["money"] – influence_upkeep.
         Negative values indicate bankruptcy risk.
-    tradespheres
-        Number of tradesphere tokens (each adds 1 money income per upkeep).
     """
 
     player_id: int
@@ -55,4 +54,3 @@ class PlayerEconomy:
     projected_income: dict[str, int] = field(default_factory=lambda: {"money": 0, "science": 0, "materials": 0})
     influence_upkeep: int = 0
     net_money_next_upkeep: int = 0
-    tradespheres: int = 0

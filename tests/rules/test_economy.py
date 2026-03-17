@@ -447,3 +447,187 @@ class TestUpkeepCalculations:
         player = await _make_player(db_session, faction_id="planta")
         resources = await create_player_resources(player, db_session)
         assert resources.colony_ships == 0
+
+
+# ---------------------------------------------------------------------------
+# No buildable colony ships
+# ---------------------------------------------------------------------------
+
+
+class TestNoBuildableColonyShips:
+    def test_colony_ship_not_in_build_costs(self):
+        from app.services.resource_service import BUILD_COSTS
+        assert "colony_ship" not in BUILD_COSTS
+
+    async def test_build_colony_ship_raises_error(self, db_session: AsyncSession):
+        from app.services.resource_service import validate_and_deduct_build_cost
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        await _make_resources(db_session, player.id, materials=10)
+        with pytest.raises(ValueError, match="Unknown ship type"):
+            await validate_and_deduct_build_cost(player.id, "colony_ship", db_session)
+
+    def test_only_canonical_ship_types_in_build_costs(self):
+        from app.services.resource_service import BUILD_COSTS
+        assert set(BUILD_COSTS.keys()) == {"interceptor", "cruiser", "dreadnought", "starbase"}
+
+
+# ---------------------------------------------------------------------------
+# No tradespheres in upkeep income
+# ---------------------------------------------------------------------------
+
+
+class TestNoTradesphereUpkeep:
+    async def test_upkeep_income_is_colony_only(self, db_session: AsyncSession):
+        """Upkeep money income comes only from colony planets, not from tradespheres."""
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        await _make_resources(db_session, player.id, money=0, science=0, materials=0)
+
+        result = await db_session.execute(select(Player).where(Player.id == player.id))
+        p = result.scalar_one()
+        game_id = p.game_id
+
+        # One money colony planet
+        await _make_owned_hex_with_planet(db_session, game_id, player.id, "money")
+
+        upkeep = await perform_upkeep_for_player(player.id, db_session)
+        # money_gained == 1 (one money colony), not inflated by tradespheres
+        assert upkeep["money_gained"] == 1
+
+    async def test_upkeep_with_no_colonies_gives_zero_income(self, db_session: AsyncSession):
+        """Player with no colony planets receives 0 income during upkeep."""
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        await _make_resources(db_session, player.id, money=5)
+
+        upkeep = await perform_upkeep_for_player(player.id, db_session)
+        assert upkeep["money_gained"] == 0
+        assert upkeep["science_gained"] == 0
+        assert upkeep["materials_gained"] == 0
+
+        res = await get_player_resources(player.id, db_session)
+        assert res.money == 5  # unchanged — no income, no influence cost
+
+
+# ---------------------------------------------------------------------------
+# Colony ship refresh during upkeep
+# ---------------------------------------------------------------------------
+
+
+class TestColonyShipRefresh:
+    async def test_colony_ships_replenished_to_faction_count_on_upkeep(
+        self, db_session: AsyncSession
+    ):
+        """Colony ships are replenished to the faction starting count each upkeep."""
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        # Terran starts with 3 colony ships; deplete to 1 before upkeep
+        await _make_resources(db_session, player.id, money=10, colony_ships=1)
+
+        await perform_upkeep_for_player(player.id, db_session)
+
+        res = await get_player_resources(player.id, db_session)
+        assert res.colony_ships == 3  # replenished to Terran starting count
+
+    async def test_colony_ships_replenished_for_eridani(self, db_session: AsyncSession):
+        """Eridani Empire's 2-ship starting count is used during replenishment."""
+        player = await _make_player(db_session, faction_id="eridani_empire")
+        await _make_resources(db_session, player.id, money=10, colony_ships=0)
+
+        await perform_upkeep_for_player(player.id, db_session)
+
+        res = await get_player_resources(player.id, db_session)
+        assert res.colony_ships == 2  # Eridani's starting count
+
+    async def test_planta_colony_ships_remain_zero_after_upkeep(
+        self, db_session: AsyncSession
+    ):
+        """Planta has 0 colony ships — replenishment keeps them at 0."""
+        player = await _make_player(db_session, faction_id="planta")
+        await _make_resources(db_session, player.id, money=10, colony_ships=0)
+
+        await perform_upkeep_for_player(player.id, db_session)
+
+        res = await get_player_resources(player.id, db_session)
+        assert res.colony_ships == 0
+
+
+# ---------------------------------------------------------------------------
+# Population cube graveyard / storage handling
+# ---------------------------------------------------------------------------
+
+
+class TestPopulationCubeStorage:
+    async def test_cubes_returned_to_supply_on_bankruptcy_removal(
+        self, db_session: AsyncSession
+    ):
+        """When a colony hex is removed during bankruptcy, its population cubes
+        return to the player's supply (the canonical 'graveyard' behavior)."""
+        from app.services.colony_service import remove_one_colony_for_bankruptcy
+        from app.models.hex_tile import HexTile, TileType
+
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        resources = await _make_resources(
+            db_session, player.id, money=0,
+            population_cubes={"money": 2, "science": 2, "materials": 2},
+        )
+        result = await db_session.execute(select(Player).where(Player.id == player.id))
+        p = result.scalar_one()
+        game_id = p.game_id
+
+        # Create owned hex with a money planet and place a cube
+        hex_tile = HexTile(
+            game_id=game_id, q=5, r=5,
+            tile_type=TileType.inner, is_explored=True,
+            owner_player_id=player.id,
+        )
+        db_session.add(hex_tile)
+        await db_session.flush()
+
+        from app.models.system import System
+        from app.models.planet_population import PlanetPopulation
+
+        system = System(
+            hex_tile_id=hex_tile.id, name="Bankrupt System",
+            planets=[{"type": "money", "advanced": False}],
+            wormholes=[0], ancient_ships_count=0,
+        )
+        db_session.add(system)
+        await db_session.flush()
+
+        pop = PlanetPopulation(
+            hex_tile_id=hex_tile.id, planet_slot=0,
+            population_type="money", owner_player_id=player.id,
+        )
+        db_session.add(pop)
+        await db_session.flush()
+
+        initial_money_cubes = resources.population_cubes["money"]
+        removed = await remove_one_colony_for_bankruptcy(db_session, player.id)
+
+        assert removed is True
+        await db_session.refresh(resources)
+        # money cube returned to supply
+        assert resources.population_cubes["money"] == initial_money_cubes + 1
+
+    async def test_advanced_planet_contributes_double_income(
+        self, db_session: AsyncSession
+    ):
+        """Advanced planet slots produce 2 resources per upkeep round."""
+        player = await _make_player(db_session, faction_id="terran_directorate")
+        await _make_resources(db_session, player.id, money=0)
+
+        result = await db_session.execute(select(Player).where(Player.id == player.id))
+        p = result.scalar_one()
+        game_id = p.game_id
+
+        await _make_owned_hex_with_planet(db_session, game_id, player.id, "science", advanced=True)
+
+        upkeep = await perform_upkeep_for_player(player.id, db_session)
+        assert upkeep["science_gained"] == 2  # advanced planet = 2 science
+
+    async def test_economy_payload_has_no_tradespheres_field(
+        self, db_session: AsyncSession
+    ):
+        """PlayerEconomy API payload does not expose tradespheres (removed from model)."""
+        from app.models.player_economy import PlayerEconomy
+        import dataclasses
+        field_names = {f.name for f in dataclasses.fields(PlayerEconomy)}
+        assert "tradespheres" not in field_names
