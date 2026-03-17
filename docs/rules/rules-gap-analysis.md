@@ -1,189 +1,265 @@
 # Eclipse: Second Dawn — Rules Gap Analysis
 
 This document audits the current codebase against the Eclipse: Second Dawn for the Galaxy
-ruleset and flags every domain mismatch that blocks a rules-accurate implementation.
-All items listed here must be corrected before the downstream tasks build on them.
+ruleset and records all domain mismatches. Items marked **CLOSED** have already been
+corrected. Items marked **OPEN** still need remediation; the responsible task from the
+remediation plan is noted for each.
 
 ---
 
-## Gap 1: Game Phase Model Is Incorrect
+## CLOSED Gap 1: Game Phase Model
 
-**File:** `app/models/game.py` — `GamePhase` enum
-**Current values:** `strategy`, `activation`, `combat`, `upkeep`
-**Rules-accurate values:** `action`, `combat`, `upkeep`
+**File:** `app/models/enums.py`
 
-Eclipse: Second Dawn has three phases per round:
-1. **Action phase** — players take turns performing actions (Explore, Influence, Research,
-   Upgrade, Build, Move) or passing. The phase ends when all players have passed.
-2. **Combat phase** — all sectors containing ships of more than one player are resolved
-   simultaneously (sequentially by host/game order). No player choices are made outside combat.
-3. **Upkeep phase** — income is collected, influence upkeep is paid, colony ships refresh,
-   and bankruptcy penalties are applied.
-
-The terms "strategy phase" and "activation phase" do not exist in Eclipse: Second Dawn.
-
-**Action required (Task 2):** Replace `GamePhase` with `action`, `combat`, `upkeep`.
+**Previously:** `GamePhase` had `strategy`, `activation`, `combat`, `upkeep` values.
+**Current state:** `GamePhase` correctly has `action`, `combat`, `upkeep` only.
+**Status: CLOSED**
 
 ---
 
-## Gap 2: Player Model Uses Species Instead of Faction
+## CLOSED Gap 7: Action Token State
 
-**File:** `app/models/player.py` — `Species` enum; `app/data/species.py`
-**Current model:** A `Species` enum with names like `human`, `eridani_empire`, etc.
-**Rules-accurate model:** Each player selects a **faction**. Factions are distinct named
-entities; each has its own starting sector, starting ships, starting technologies, resource
-income track, and faction ability.
+**File:** `app/models/player.py`
 
-Problems with the current model:
-- The field is named `species` but the game term is **faction**.
-- The README incorrectly states "human" can be selected by multiple players. Every faction
-  is exclusive.
-- Technology categories reference faction-specific abilities that are incorrect (see Gap 5).
-
-**Action required (Task 4):** Replace `Species` with `Faction`, rename all references,
-encode all 9 canonical factions with accurate starting data.
+**Previously:** Only `is_active_turn: bool` existed; no token-side concept.
+**Current state:** `action_token_state: ActionTokenState` exists with `action`/`reaction` values
+plus `has_passed: bool` and `is_active_turn` (legacy compat column still present but action logic
+uses `action_token_state`).
+**Status: CLOSED** (`is_active_turn` is kept for legacy queries but `action_token_state` is the
+canonical runtime field; `is_active_turn` can be removed when the frontend no longer reads it).
 
 ---
 
-## Gap 3: Galactic Council Does Not Exist in Eclipse: Second Dawn
+## CLOSED Gap 8: Colony Ships as Ship Units
 
-**Files:** `app/models/council.py`, `app/data/resolutions.py`, `app/services/council_service.py`,
-`app/routers/council.py`
-**Current model:** A Galactic Council system where players place ambassadors on resolution
-cards and vote every Upkeep phase once the Galactic Center is explored.
-**Rules-accurate model:** Eclipse: Second Dawn has **no Galactic Council mechanism**.
+**File:** `app/models/player_resources.py`
 
-The Galactic Council was a mechanic from the original Eclipse (1st edition). In Second Dawn
-it was replaced with:
-- **Ambassador tiles** — given to other players after peaceful contact; grant a bonus
-  to each player who holds one.
-- **Traitor token** — held by the player who first broke a diplomatic relationship.
-
-There is no resolution voting, no ambassador placement on resolution cards, and no council VP.
-
-**Action required (Task 15):** Remove all council models, services, routers, and data.
-Replace with rules-accurate diplomacy (ambassador exchange + traitor token).
+**Previously:** Colony ships appeared as ship model instances in starting fleets.
+**Current state:** `colony_ships: int` is a per-player consumable counter on `PlayerResources`.
+Colony ships are not `Ship` model rows.
+**Status: CLOSED**
 
 ---
 
-## Gap 4: Population Cube Types Are Incorrect
+## PARTIALLY CLOSED Gap 3: Galactic Council Residue
 
-**File:** `app/models/player_resources.py` — `population_cubes` JSON
-**Current model:** Population cube types `orbital`, `advanced`, `gauss`
-**Rules-accurate model:** There are no typed population cubes. All population cubes are
-identical. Cubes are placed on planet **slots** of a specific type (material, science, or
-money). The slot type determines the resource generated. "Orbital" is a buildable structure
-(not a population type). "Gauss" is a technology name (Gauss Shield). "Advanced" is not
-a standard Eclipse term for population.
+**Files:** `app/data/resolutions.py`, `tests/test_council.py`
 
-**Action required (Task 8):** Replace typed population cubes with a flat cube count.
-Model population as cubes in supply vs. cubes on the board (per-slot placement).
+The Council model, service, and router have been removed. `tests/test_council.py` is now a
+two-line stub confirming removal. However:
+- `app/data/resolutions.py` still exists in the active source tree (not archived, not deleted).
+  It defines `ResolutionCard`, `ResolutionEffect`, and `ResolutionCategory` which have no
+  active caller in the codebase.
 
----
-
-## Gap 5: Technology Category Taxonomy Is Incorrect
-
-**File:** `app/data/technologies.py` — `TechCategory` enum
-**Current categories:** `military`, `grid`, `nano`, `quantum`, `rare`, `ancient`
-**Rules-accurate categories:** `military`, `grid`, `nano` (standard three research tracks)
-plus a separate **rare technology row** that is purchased independently.
-
-Problems:
-- `quantum` is not a separate category; in Eclipse: Second Dawn quantum-era weapons
-  (Ion Cannon, Plasma Cannon, etc.) belong to the **Military** category.
-- `ancient` is not a technology category. Ancient ship parts obtained from discovery tiles
-  are **ship components** installable on blueprints, not technologies that grant persistent
-  abilities.
-- Rare technologies form a separate market row and cannot benefit from category discounts.
-
-**Action required (Task 9):** Correct category taxonomy to `military`, `grid`, `nano`, `rare`.
-Move "ancient" parts to the ship-component model.
+**Remaining action (Task 10):** Delete or archive `app/data/resolutions.py`. Remove
+`tests/test_council.py` stub (or replace with a test that confirms no council route is exposed).
 
 ---
 
-## Gap 6: Tradespheres Do Not Exist in Eclipse: Second Dawn
+## OPEN Gap 2: Player Dual-Path Identity (Species + Faction)
 
-**File:** `app/models/player_resources.py` — `tradespheres` field
-**Current model:** A `tradespheres` integer resource on every player.
-**Rules-accurate model:** Tradespheres were a mechanic in the original Eclipse (1st edition).
-They do not exist in Eclipse: Second Dawn. The field should be removed.
+**Files:** `app/models/player.py`, `app/models/enums.py`, `app/data/species.py`,
+`app/routers/games.py`, `app/services/resource_service.py`, `app/services/ship_service.py`
 
-**Action required (Task 8):** Remove `tradespheres` from `PlayerResources`.
+**Current state:** `Player` has both `species: Species | None` and `faction_id: str | None`.
+- `Species` enum remains in `app/models/enums.py` with values like `human`, `eridani_empire`.
+- `app/data/species.py` defines `SPECIES_DATA` with starting resources and `special_ability`
+  strings that reference Galactic Council voting — a non-existent mechanic.
+- `app/routers/games.py` still exposes `GET /games/species` (returns species list) and
+  `POST /games/{game_id}/select-species` (still wires species into `player.species`).
+- `app/services/resource_service.py` has an active fallback: if no faction data is found,
+  the code falls back to `SPECIES_DATA` for starting economy.
+- `app/services/ship_service.py` has a similar fallback to `SPECIES_DATA` for blueprints.
+- Player `score_breakdown` payload includes a `species` key in some code paths.
 
----
+**Problems:**
+- Two competing player identity systems create branching logic in services.
+- Species-only lobby selection can produce a player with `faction_id = None` who can still
+  enter the Action phase because the legacy router does not block game start.
+- `"human"` species is documented as non-exclusive (multiple players can pick it). This is
+  wrong — every faction is exclusive.
+- SPECIES_DATA `special_ability` strings reference "Galactic Council votes" — a removed mechanic.
 
-## Gap 7: Action Token State Is Not Modeled
-
-**File:** `app/models/player.py` — `is_active_turn` bool
-**Current model:** A single `is_active_turn` boolean.
-**Rules-accurate model:** Each player has an **action token** that can be on the
-**Action side** (player may take an action) or the **Reaction side** (player has passed
-for this round and may only react). The Action phase continues until all tokens are on
-the Reaction side.
-
-**Action required (Task 7):** Replace `is_active_turn` with an `action_token_state` field
-(`action` / `reaction`) and model the pass/reaction transition correctly.
-
----
-
-## Gap 8: Colony Ships Are Modeled as Ship Units Instead of Consumable Tokens
-
-**Files:** `app/data/species.py` — `starting_ships: dict`; `app/models/ship.py`
-**Current model:** Colony ships appear as entries in `starting_ships` and are treated as
-buildable/movable ship units.
-**Rules-accurate model:** Colony ships in Eclipse: Second Dawn are **consumable tokens**,
-not ship units. They are spent when colonizing a planet and refreshed during Upkeep. They
-are not moved independently on the map or targeted in combat. They do not have blueprints
-or weapon slots.
-
-**Action required (Task 12):** Model colony ships as a per-player counter on `PlayerResources`
-(or equivalent), not as Ship model instances.
+**Action required (Tasks 2 and 3):** Make `faction_id` the single canonical runtime identity.
+Remove `player.species`, the species router endpoints, and all species fallback code in services.
 
 ---
 
-## Gap 9: VP Is Stored as a Flat Count Without Source Breakdown
+## OPEN Gap 4: Population Cube Representation
 
-**File:** `app/models/player.py` — `vp_count` and `vp_breakdown`
-**Current model:** A simple integer `vp_count` with an optional JSON `vp_breakdown`.
-**Rules-accurate model:** Final VP must be calculable from discrete scored sources:
-- Printed sector VP (from controlled sector tiles)
-- Reputation tiles held
-- VP-granting discovery tiles
-- Monoliths (3 VP each)
-- Technology track bonus VP (based on number of techs in each track at game end)
-- Faction end-game bonus VP
-- Ambassador VP (where applicable)
-- Traitor token penalty (-2 VP)
+**File:** `app/models/player_resources.py`
 
-Running VP totals during the game can be a derived value; only the sources need persistence.
-
-**Action required (Task 16):** Remove flat `vp_count` in favour of a proper scoring breakdown
-model.
+**Current state:** `population_cubes` is a JSON dict with keys `"money"`, `"science"`,
+`"materials"` representing cubes in supply by slot type.
+**Rules-accurate model:** Population cubes are identical. Cubes are placed on planet **slots**
+whose slot type determines the resource generated. Cubes-in-supply is a single integer
+(the canonical "supply" concept); per-slot-type supply breakdown does not exist in the rules.
+**Impact:** Economy calculations that read `population_cubes["money"]` etc. are reasonable
+approximations but do not match the physical rules model. There is no penalty for mixing
+cube types in supply in this edition.
+**Status: OPEN (lower priority — correctable as part of Task 5 economy normalization)**
 
 ---
 
-## Gap 10: max_players Default Is 4 — Should Support 2–6
+## OPEN Gap 5: Technology Category `ancient` Not Canonical
 
-**File:** `app/models/game.py` — `max_players` default
-**Current model:** Default `max_players=4`.
-**Rules-accurate model:** Eclipse: Second Dawn supports 2–6 players. The map geometry,
-sector pool, and guardian placement all depend on the exact player count. Valid values are
-2, 3, 4, 5, and 6.
+**File:** `app/data/technologies.py`
 
-**Action required (Task 2):** Add validation for `max_players` in range [2, 6] and ensure
-map setup logic respects the exact count.
+**Current state:** `TechCategory` has five values: `military`, `grid`, `nano`, `rare`, `ancient`.
+**Rules-accurate model:** `ancient` is not a technology category. Parts obtained from discovery
+tiles are **ship components** installed on blueprints, not technologies in a research track.
+Ancient tech catalog entries have `can_research=False`, which prevents researching them —
+but they still appear in the `TechCategory` enum, causing conceptual confusion.
+
+**Action required (Task 7):** Remove `TechCategory.ancient` and move ancient component
+definitions to the ship-component / blueprint model. The research service must not reference
+`TechCategory.ancient` for any normal research or discount calculation.
 
 ---
 
-## Deprecated Assumptions (Remove in Later Tasks)
+## OPEN Gap 6: `tradespheres` Field Still Present
 
-| Assumption | Location | Replacement |
-|---|---|---|
-| Galactic Council / resolutions | `council_service`, `council.py`, `resolutions.py` | Diplomacy: ambassador exchange + traitor token |
-| `Species` terminology | `player.py`, `species.py` | `Faction` |
-| Population cube types `orbital/advanced/gauss` | `player_resources.py` | Flat cube count |
-| `tradespheres` resource | `player_resources.py` | Remove entirely |
-| `quantum` and `ancient` tech categories | `technologies.py` | `military`, `grid`, `nano`, `rare` |
-| `strategy` and `activation` phases | `game.py` | `action`, `combat`, `upkeep` |
-| Colony ships as ship units | `species.py`, `ship.py` | Consumable per-player counter |
-| Flat `vp_count` | `player.py` | Source-breakdown scoring model |
+**File:** `app/models/player_resources.py`
+
+**Current state:** `tradespheres: int = 0` is a column on `PlayerResources`.
+**Rules-accurate model:** Tradespheres do not exist in Eclipse: Second Dawn (1st-edition mechanic).
+The field is never incremented or decremented by any active service but it occupies a DB column
+and could confuse future developers.
+
+**Action required (Task 5):** Remove `tradespheres` from `PlayerResources` and generate
+a migration to drop the column.
+
+---
+
+## OPEN Gap 9: `vp_count` Flat Field Alongside `score_breakdown`
+
+**File:** `app/models/player.py`
+
+**Current state:** `Player` has both `vp_count: int` (flat counter) and
+`score_breakdown: dict | None` (source-breakdown). `vp_breakdown` is a legacy alias for
+`score_breakdown`.
+**Rules-accurate model:** There is no running VP tally during the game. All VP is computed at
+game end from `score_breakdown` categories. `vp_count` is inconsistently maintained and
+can diverge from `score_breakdown`.
+
+**Action required (Task 11):** Remove `vp_count` (or make it a computed view only, never
+a persisted mutable counter). Ensure `calculate_final_vp` only writes `score_breakdown`
+and that the scoring API response derives its display total from `score_breakdown`.
+
+---
+
+## OPEN Gap 10: `colonize` in Primary Action COSTED_ACTION_TYPES
+
+**File:** `app/models/game_action.py`
+
+**Current state:** `ActionType` includes `colonize` and it is listed in `COSTED_ACTION_TYPES`
+as a primary action with an escalating disc cost.
+**Rules-accurate model:** Colonization is not a standalone primary action; it is a consequence
+of placing a colony ship during an Explore or Influence action. There is no "colonize" entry
+on the action cost track.
+
+**Action required (Task 4):** Remove `colonize` from `COSTED_ACTION_TYPES`. If colonization
+still needs to be logged for history purposes, record it as a sub-action or effect rather than
+a primary costed action.
+
+---
+
+## OPEN Gap 11: README Documents Obsolete Species Selection Flow
+
+**File:** `README.md`
+
+**Current state:** The README documents `POST /games/{id}/select-species` as a supported
+lobby endpoint and states that `"human"` can be selected by multiple players simultaneously.
+Both claims are incorrect for the rules-accurate implementation.
+
+**Action required (Task 3):** Update README to document only the faction-selection lobby flow.
+Remove all references to `select-species`, species exclusivity exceptions, and species-based
+random selection.
+
+---
+
+## Legacy Runtime Residue Summary
+
+The following items represent legacy code that is dead or nearly-dead but still present
+in active source paths and must be removed before later tasks build on top of them:
+
+| Residue | Location | Status | Task |
+|---|---|---|---|
+| `Species` enum and `player.species` field | `enums.py`, `player.py` | OPEN | Task 2 |
+| `select-species` router endpoints | `routers/games.py` | OPEN | Task 3 |
+| `SPECIES_DATA` fallback in resource_service | `services/resource_service.py` | OPEN | Task 2/3 |
+| `SPECIES_DATA` fallback in ship_service | `services/ship_service.py` | OPEN | Task 2/7 |
+| `app/data/species.py` | `data/species.py` | OPEN | Task 3 |
+| `app/data/resolutions.py` | `data/resolutions.py` | OPEN | Task 10 |
+| `tradespheres` column | `player_resources.py` | OPEN | Task 5 |
+| `vp_count` flat counter | `player.py` | OPEN | Task 11 |
+| `colonize` in `COSTED_ACTION_TYPES` | `game_action.py` | OPEN | Task 4 |
+| `TechCategory.ancient` | `technologies.py` | OPEN | Task 7 |
+| `is_active_turn` legacy bool | `player.py` | Low priority | Task 2 |
+
+---
+
+## Canonical Round Structure (Confirmed)
+
+Eclipse: Second Dawn uses exactly three sequential phases per round:
+
+1. **Action phase** — players take turns performing one of six primary actions (Explore,
+   Influence, Research, Upgrade, Build, Move) or passing. Passing flips the player's action
+   token to the Reaction side. The phase ends when all tokens are on the Reaction side.
+2. **Combat phase** — all sectors with ships from more than one player are resolved automatically
+   (sequentially, host picks order). Missiles fire first, then cannon rounds until one side is
+   destroyed or retreats. Winner claims sector and draws reputation tiles per ship type
+   destroyed.
+3. **Upkeep phase** — income collected, influence upkeep paid, colony ships refreshed, round
+   counter incremented.
+
+This is correctly implemented in `app/models/enums.py` (GamePhase) and `app/services/turn_engine.py`.
+
+---
+
+## Canonical Faction Vocabulary (Confirmed)
+
+- Factions, not species. Players select a faction from the canonical nine-faction roster.
+- Faction identity is the authority for starting resources, blueprints, and ability rules.
+- No two players may select the same faction. Terran Directorate / Eridani Empire share a
+  double-sided board and are mutually exclusive.
+- Source of truth: `app/data/factions.py` (`FACTION_DATA`).
+
+---
+
+## Canonical Diplomacy Model (Confirmed, No Council)
+
+- Bilateral ambassador exchange between two players who meet peacefully.
+- Breaking diplomacy assigns the traitor token to the aggressor (−2 VP at game end).
+- No Galactic Council, no resolution voting, no per-ambassador VP from council votes.
+- Source of truth: `app/models/diplomacy.py`, `app/services/diplomacy_service.py`.
+
+---
+
+## Canonical Discovery and Reputation Model (Confirmed)
+
+- Discovery tiles: drawn on first exploration of a sector with a discovery token. Effect applied
+  immediately or item stored (VP tile, ancient part, monolith).
+- Reputation tiles: drawn from a face-down pool during combat — one draw per enemy ship type
+  destroyed. Tiles show 1–4 VP and are held face-down until scoring.
+- These are two distinct persisted systems; reputation VP is not a direct kill bonus.
+- Source of truth: `app/models/discovery_tile.py`, `app/models/reputation_tile.py`,
+  `app/services/discovery_service.py`.
+
+---
+
+## Canonical Scoring Categories (Confirmed)
+
+| Source | Notes |
+|---|---|
+| Sector VP | Printed VP on controlled tiles |
+| Reputation tiles | 1–4 VP each; drawn through combat |
+| VP discovery tiles | Specific discovery tile type |
+| Monoliths | 3 VP each |
+| Technology track VP | Per-category bonus based on tech count |
+| Faction bonus VP | Faction-specific end-game condition |
+| Ambassador VP | Holding another player's ambassador at game end |
+| Traitor token | −2 VP penalty |
+
+No direct VP-per-kill or flat VP-per-owned-sector accumulation exists in the rules.
+Source of truth: `app/services/victory_service.py`.

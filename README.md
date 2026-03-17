@@ -95,7 +95,7 @@ To start a game:
 3. Invite other players via `POST /games/{id}/invite` and share the token link.
 4. Each invited player joins via `POST /games/{id}/join` with their token.
 5. Players select factions via `POST /games/{id}/select-faction` — body: `{"faction_id": "<id>"}`.
-   (Pass `"random"` to `POST /games/{id}/select-species` to have the server pick a free species at random using the legacy species-selection flow.)
+   Pass `"random"` to have the server assign an available faction at random.
 6. The host starts the game via `POST /games/{id}/start`.
 
 For detailed manual playthrough steps see [`docs/test-playbooks/full-game-checklist.md`](docs/test-playbooks/full-game-checklist.md).
@@ -189,7 +189,7 @@ venv/bin/alembic revision --autogenerate -m "describe change"
 │   ├── routers/             # FastAPI routers (auth, games, turns, …)
 │   ├── schemas/             # Pydantic request/response schemas
 │   ├── services/            # Business logic layer
-│   └── data/                # Static game data (species, technologies, …)
+│   └── data/                # Static game data (factions, technologies, …)
 ├── alembic/                 # Database migration scripts
 ├── frontend/                # Vanilla JS + SVG board frontend
 ├── tests/                   # pytest test suite
@@ -226,12 +226,13 @@ Interactive API docs: `GET /docs` (Swagger UI) or `GET /redoc`.
 | `POST /games/{id}/invite` | Player in game | Send an invite; body: `{"invitee_email": "<email>"}`. Returns a token. |
 | `POST /games/{id}/join` | Any user | Join via token; body: `{"token": "<token>"}`. |
 
-#### Species Selection
+#### Faction Selection
 
-`POST /games/{id}/select-species` — body: `{"species": "<species_id>"}`.
+`POST /games/{id}/select-faction` — body: `{"faction_id": "<faction_id>"}`.
 
-- Pass any valid species ID to select that species. All species are exclusive except `"human"`, which multiple players may pick simultaneously.
-- Pass `"random"` to have the server assign an available species at random (server-side, taking already-chosen species into account).
+- Pass any valid faction ID (e.g. `"terran_directorate"`, `"hydran_progress"`) to select that faction. All factions are exclusive — each may only be chosen by one player per game.
+- Pass `"random"` to have the server assign an available faction at random.
+- The Terran Directorate and Eridani Empire share a double-sided physical board; selecting one makes the other unavailable for the same game.
 
 #### Game Deletion
 
@@ -274,4 +275,6 @@ A `Dockerfile` and `docker-compose.yml` are not yet included. To run with Docker
 
 ## Game Rules Reference
 
-See [`docs/game-rules-reference.md`](docs/game-rules-reference.md) for a developer-oriented summary of species abilities, technology effects, and VP scoring rules.
+See [`docs/game-rules-reference.md`](docs/game-rules-reference.md) for a developer-oriented summary of faction abilities, technology effects, and VP scoring rules.
+See [`docs/rules/rules-gap-analysis.md`](docs/rules/rules-gap-analysis.md) for the current audit of implementation gaps vs. the rules PDF.
+See [`docs/rules/domain-model.md`](docs/rules/domain-model.md) for the authoritative vocabulary and domain model reference.
