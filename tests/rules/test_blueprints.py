@@ -217,7 +217,7 @@ class TestPowerValidation:
 
 class TestAncientPartInstallation:
     async def _make_player_with_bp(self, db: AsyncSession):
-        from app.models.player import Player, Species
+        from app.models.player import Player
         from app.models.game import Game, GameStatus, GamePhase
         from app.models.user import User
         from app.services.ship_service import initialize_blueprints
@@ -244,7 +244,7 @@ class TestAncientPartInstallation:
         player = Player(
             game_id=game.id,
             user_id=user.id,
-            species=Species("human"),
+            faction_id="terran_directorate",
             turn_order=0,
         )
         db.add(player)
@@ -757,19 +757,26 @@ class TestBuildShipService:
         assert bp is not None
         assert bp.ship_type == "interceptor"
 
-    async def test_orion_hegemony_species_default_has_extra_cannon(self, db_session: AsyncSession):
-        """_get_default_slots for Orion Hegemony interceptor adds an extra cannon."""
+    async def test_no_species_fallback_species_only_player_gets_default_slots(
+        self, db_session: AsyncSession
+    ):
+        """When faction_id is None and species is set, initialize_blueprints must NOT
+        apply any species-based override — it must use ShipType.default_slots only.
+        This verifies the species fallback path has been removed.
+        """
+        from app.data.ship_parts import get_ship_type
         from app.models.game import Game, GamePhase, GameStatus
-        from app.models.player import Player, Species
+        from app.models.player import Player
+        from app.models.enums import Species
         from app.models.user import User
         from app.services.ship_service import initialize_blueprints
 
-        user = User(email="orion@example.com", username="orion_u", hashed_password="x")
+        user = User(email="orion_nofaction@example.com", username="orion_nofact_u", hashed_password="x")
         db_session.add(user)
         await db_session.flush()
 
         game = Game(
-            name="orion-species-game",
+            name="orion-no-faction-game",
             status=GameStatus.active,
             max_players=2,
             current_round=1,
@@ -779,7 +786,7 @@ class TestBuildShipService:
         db_session.add(game)
         await db_session.flush()
 
-        # Create player with species (not faction_id) to hit the species fallback
+        # Player has species set but NO faction_id — species must not drive blueprint defaults
         player = Player(
             game_id=game.id,
             user_id=user.id,
@@ -792,5 +799,10 @@ class TestBuildShipService:
 
         blueprints = await initialize_blueprints(player, db_session)
         interceptor_bp = next(bp for bp in blueprints if bp.ship_type == "interceptor")
-        cannon_count = sum(1 for c in interceptor_bp.slots if c and "cannon" in c)
-        assert cannon_count >= 2
+
+        # Should match the bare ShipType.default_slots, not a species-boosted set
+        st = get_ship_type("interceptor")
+        assert interceptor_bp.slots == list(st.default_slots), (
+            "initialize_blueprints must use ShipType.default_slots when faction_id is None, "
+            "regardless of species"
+        )

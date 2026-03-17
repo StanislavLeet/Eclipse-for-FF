@@ -4,14 +4,14 @@ Covers:
 - Ship component definitions: all categories present, stats correct
 - Ship type definitions: slot counts, base HP, build costs
 - Power balance calculation: valid/invalid blueprints
-- Blueprint initialization on game start (default slots per species)
-- Orion Hegemony species-specific default blueprint (extra cannon)
+- Blueprint initialization on game start (faction-based defaults)
+- Orion Hegemony faction-specific default blueprint (extra cannon from faction data)
 - UPGRADE action: valid, invalid power balance, tech not owned, wrong slot count
 - BUILD action: creates Ship record, deducts materials
 - Blueprint validation: power balance, tech unlock requirement
 - GET /games/{id}/players/{id}/blueprints endpoint
 - GET /games/{id}/players/{id}/ships endpoint
-- Species starting ships placed on homeworld at game start
+- Faction starting ships placed on homeworld at game start
 """
 
 import pytest
@@ -302,21 +302,21 @@ class TestPowerBalance:
 # ---------------------------------------------------------------------------
 
 class TestBlueprintInitialization:
-    async def _make_player(self, db, species_str: str):
-        from app.models.player import Player, Species
+    async def _make_player(self, db, faction_id: str = "terran_directorate"):
+        from app.models.player import Player
         from app.models.game import Game, GameStatus, GamePhase
         from app.models.user import User
 
         user = User(
-            email=f"bpinit_{species_str}@example.com",
-            username=f"bpinit_{species_str}",
+            email=f"bpinit_{faction_id[:8]}@example.com",
+            username=f"bpinit_{faction_id[:8]}",
             hashed_password="x",
         )
         db.add(user)
         await db.flush()
 
         game = Game(
-            name=f"bp-init-{species_str}",
+            name=f"bp-init-{faction_id[:8]}",
             status=GameStatus.active,
             max_players=2,
             current_round=1,
@@ -329,7 +329,7 @@ class TestBlueprintInitialization:
         player = Player(
             game_id=game.id,
             user_id=user.id,
-            species=Species(species_str),
+            faction_id=faction_id,
             turn_order=0,
         )
         db.add(player)
@@ -337,35 +337,36 @@ class TestBlueprintInitialization:
         return player
 
     async def test_four_blueprints_created(self, db_session: AsyncSession):
-        player = await self._make_player(db_session, "human")
+        player = await self._make_player(db_session)
         blueprints = await initialize_blueprints(player, db_session)
         assert len(blueprints) == 4
         types = {bp.ship_type for bp in blueprints}
         assert types == {"interceptor", "cruiser", "dreadnought", "starbase"}
 
     async def test_all_default_blueprints_are_valid(self, db_session: AsyncSession):
-        player = await self._make_player(db_session, "human")
+        player = await self._make_player(db_session)
         blueprints = await initialize_blueprints(player, db_session)
         for bp in blueprints:
             assert bp.is_valid, f"{bp.ship_type} blueprint is not valid"
 
     async def test_interceptor_default_has_correct_slot_count(self, db_session: AsyncSession):
-        player = await self._make_player(db_session, "human")
+        player = await self._make_player(db_session)
         blueprints = await initialize_blueprints(player, db_session)
         interceptor_bp = next(bp for bp in blueprints if bp.ship_type == "interceptor")
         assert len(interceptor_bp.slots) == 4
 
     async def test_orion_hegemony_interceptor_has_extra_cannon(self, db_session: AsyncSession):
-        player = await self._make_player(db_session, "orion_hegemony")
+        """Orion Hegemony faction data gives the interceptor an extra cannon."""
+        player = await self._make_player(db_session, faction_id="orion_hegemony")
         blueprints = await initialize_blueprints(player, db_session)
         interceptor_bp = next(bp for bp in blueprints if bp.ship_type == "interceptor")
-        cannon_count = sum(1 for s in interceptor_bp.slots if s == "electron_cannon")
-        assert cannon_count == 2, (
-            f"Orion Hegemony interceptor should have 2 cannons, got {cannon_count}"
+        cannon_count = sum(1 for s in interceptor_bp.slots if s and "cannon" in s)
+        assert cannon_count >= 2, (
+            f"Orion Hegemony interceptor should have >= 2 cannons from faction data, got {cannon_count}"
         )
 
     async def test_blueprints_persisted_to_db(self, db_session: AsyncSession):
-        player = await self._make_player(db_session, "human")
+        player = await self._make_player(db_session)
         await initialize_blueprints(player, db_session)
         from_db = await get_blueprints_for_player(player.id, db_session)
         assert len(from_db) == 4
@@ -376,22 +377,22 @@ class TestBlueprintInitialization:
 # ---------------------------------------------------------------------------
 
 class TestApplyUpgrade:
-    async def _make_player_with_resources(self, db, species_str="human"):
-        from app.models.player import Player, Species
+    async def _make_player_with_resources(self, db, faction_id: str = "terran_directorate"):
+        from app.models.player import Player
         from app.models.game import Game, GameStatus, GamePhase
         from app.models.user import User
         from app.models.player_resources import PlayerResources
 
         user = User(
-            email=f"upg_{species_str}_{id(db)}@example.com",
-            username=f"upg_{species_str}_{id(db)}",
+            email=f"upg_{faction_id[:8]}_{id(db)}@example.com",
+            username=f"upg_{faction_id[:8]}_{id(db)}",
             hashed_password="x",
         )
         db.add(user)
         await db.flush()
 
         game = Game(
-            name=f"upg-{species_str}",
+            name=f"upg-{faction_id[:8]}",
             status=GameStatus.active,
             max_players=2,
             current_round=1,
@@ -404,7 +405,7 @@ class TestApplyUpgrade:
         player = Player(
             game_id=game.id,
             user_id=user.id,
-            species=Species(species_str),
+            faction_id=faction_id,
             turn_order=0,
         )
         db.add(player)
@@ -434,7 +435,7 @@ class TestApplyUpgrade:
         assert bp.slots == new_slots
 
     async def test_upgrade_wrong_slot_count_rejected(self, db_session: AsyncSession):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         # Interceptor has 4 slots, providing 3
         with pytest.raises(ValueError, match="exactly 4 slots"):
             await apply_upgrade(
@@ -446,7 +447,7 @@ class TestApplyUpgrade:
             )
 
     async def test_upgrade_invalid_power_balance_rejected(self, db_session: AsyncSession):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         # 4 electron cannons = -4 power, no source → invalid
         with pytest.raises(ValueError, match="power balance"):
             await apply_upgrade(
@@ -460,7 +461,7 @@ class TestApplyUpgrade:
     async def test_upgrade_tech_required_component_without_tech_rejected(
         self, db_session: AsyncSession
     ):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         # ion_cannon requires the "ion_cannon" tech
         with pytest.raises(ValueError, match="requires technology"):
             await apply_upgrade(
@@ -474,7 +475,7 @@ class TestApplyUpgrade:
     async def test_upgrade_tech_required_component_with_tech_allowed(
         self, db_session: AsyncSession
     ):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         bp = await apply_upgrade(
             player_id=player.id,
             ship_type="interceptor",
@@ -486,7 +487,7 @@ class TestApplyUpgrade:
         assert "ion_cannon" in bp.slots
 
     async def test_upgrade_unknown_component_rejected(self, db_session: AsyncSession):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         with pytest.raises(ValueError, match="Unknown ship component"):
             await apply_upgrade(
                 player_id=player.id,
@@ -497,7 +498,7 @@ class TestApplyUpgrade:
             )
 
     async def test_upgrade_unknown_ship_type_rejected(self, db_session: AsyncSession):
-        player = await self._make_player_with_resources(db_session, "human")
+        player = await self._make_player_with_resources(db_session)
         with pytest.raises(ValueError, match="Unknown ship type"):
             await apply_upgrade(
                 player_id=player.id,

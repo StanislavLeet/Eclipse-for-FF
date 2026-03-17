@@ -13,14 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.ship_parts import (
-    ShipType,
     compute_power_balance,
     get_component,
     get_ship_type,
     list_ship_types,
     validate_blueprint_power,
 )
-from app.models.player import Player, Species
+from app.models.player import Player
 from app.models.ship import Ship
 from app.models.ship_blueprint import ShipBlueprint
 
@@ -53,51 +52,25 @@ def _faction_blueprint_slots(faction_id: str, ship_type_id: str) -> list[str | N
 
 
 # ---------------------------------------------------------------------------
-# Species-specific default blueprint overrides (legacy fallback)
-# ---------------------------------------------------------------------------
-# Used when faction_id is not set.  Most species use the standard
-# default_slots from ShipType.
-
-def _get_default_slots(ship_type: ShipType, species: Species) -> list[str | None]:
-    """Return the default blueprint slots for (ship_type, species)."""
-    slots = list(ship_type.default_slots)  # copy
-
-    if species == Species.orion_hegemony and ship_type.ship_type_id == "interceptor":
-        # Orion Hegemony Warfleet: Interceptors start with an extra electron_cannon
-        # Replace the first None slot with an additional cannon
-        for i, slot in enumerate(slots):
-            if slot is None:
-                slots[i] = "electron_cannon"
-                break
-
-    return slots
-
-
-# ---------------------------------------------------------------------------
 # Blueprint initialization
 # ---------------------------------------------------------------------------
 
 async def initialize_blueprints(player: Player, db: AsyncSession) -> list[ShipBlueprint]:
     """Create default ShipBlueprint rows for all four ship types for the player.
 
-    Prefers faction_id (rules-accurate faction data) when set; falls back to the
-    legacy species-based defaults when faction_id is None.
+    Uses faction_id (rules-accurate faction data) when set; falls back to
+    ShipType.default_slots when faction_id is None.
 
     Called from game_service.start_game for every player when the game launches.
     """
     blueprints: list[ShipBlueprint] = []
     for ship_type in list_ship_types():
-        # Prefer faction_id-based blueprints (from factions.py data)
         slots: list[str | None] | None = None
         if player.faction_id:
             slots = _faction_blueprint_slots(player.faction_id, ship_type.ship_type_id)
 
-        # Fall back to species-based defaults (legacy path)
         if slots is None:
-            if player.species is not None:
-                slots = _get_default_slots(ship_type, player.species)
-            else:
-                slots = list(ship_type.default_slots)
+            slots = list(ship_type.default_slots)
 
         is_valid = validate_blueprint_power(slots)
         bp = ShipBlueprint(

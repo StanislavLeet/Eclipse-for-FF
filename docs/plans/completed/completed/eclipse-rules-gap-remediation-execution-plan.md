@@ -153,12 +153,12 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `app/services/ship_service.py`
 - Modify: `tests/rules/test_blueprints.py`
 
-- [ ] Remove any remaining species-based fallback from blueprint initialization and starting ship setup
-- [ ] Keep faction-specific defaults as the only supported runtime source for player blueprint and ship setup
-- [ ] Preserve discovery-part installation and NPC blueprint behavior while removing obsolete identity branching
-- [ ] Ensure build and upgrade validation errors refer only to the canonical faction/technology model
-- [ ] Write tests: faction default blueprints, faction starting ships, no species fallback, discovery-part installation still valid
-- [ ] Run test suite - must pass before task 8
+- [x] Remove any remaining species-based fallback from blueprint initialization and starting ship setup
+- [x] Keep faction-specific defaults as the only supported runtime source for player blueprint and ship setup
+- [x] Preserve discovery-part installation and NPC blueprint behavior while removing obsolete identity branching
+- [x] Ensure build and upgrade validation errors refer only to the canonical faction/technology model
+- [x] Write tests: faction default blueprints, faction starting ships, no species fallback, discovery-part installation still valid
+- [x] Run test suite - must pass before task 8
 
 ### Task 8: Re-derive Discovery and Reputation Reward Flow
 

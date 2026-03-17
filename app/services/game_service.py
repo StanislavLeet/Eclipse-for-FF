@@ -180,7 +180,7 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
                 db.add(PlayerTechnology(player_id=player.id, tech_id=tech_id, acquired_round=0))
     await db.flush()
 
-    # Initialize ship blueprints and place starting ships per species
+    # Initialize ship blueprints and place starting ships per faction
     for player in players:
         await initialize_blueprints(player, db)
         await place_starting_ships(player, game.id, db)
