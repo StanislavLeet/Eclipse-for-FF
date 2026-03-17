@@ -679,38 +679,26 @@ async def test_upkeep_bankruptcy_removes_hex(db_session: AsyncSession):
 
 
 # ---------------------------------------------------------------------------
-# colony_ship build
+# colony_ship is NOT a buildable unit (Task 5 canonical rule correction)
 # ---------------------------------------------------------------------------
 
-async def test_build_colony_ship_costs_2_materials(db_session: AsyncSession):
+async def test_colony_ship_not_in_build_costs(db_session: AsyncSession):
+    """colony_ship must not appear in BUILD_COSTS — it is not a buildable unit."""
     from app.services.resource_service import BUILD_COSTS
-    assert BUILD_COSTS["colony_ship"] == 2
+    assert "colony_ship" not in BUILD_COSTS, (
+        "colony_ship must not be in BUILD_COSTS; it is a token refreshed by upkeep, "
+        "not an ordinary buildable ship type"
+    )
 
 
-async def test_build_colony_ship_increments_token(db_session: AsyncSession):
-    """Building a colony ship increments the supply token (not a Ship DB record)."""
-    from app.services.ship_service import build_ship
+async def test_build_colony_ship_raises_unknown_ship_type(db_session: AsyncSession):
+    """Attempting to build a colony_ship via validate_and_deduct_build_cost raises ValueError."""
     from app.services.resource_service import validate_and_deduct_build_cost
 
     game, player = await _make_game_and_player(db_session)
 
-    res_result = await db_session.execute(
-        select(PlayerResources).where(PlayerResources.player_id == player.id)
-    )
-    resources = res_result.scalar_one()
-    resources.materials = 5
-    initial_colony_ships = resources.colony_ships
-    await db_session.flush()
-
-    await validate_and_deduct_build_cost(player.id, "colony_ship", db_session)
-    result = await build_ship(player.id, game.id, "colony_ship", db_session)
-
-    # Returns None — colony ships are tokens, not Ship DB records
-    assert result is None
-
-    await db_session.refresh(resources)
-    assert resources.materials == 3  # 5 - 2 = 3
-    assert resources.colony_ships == initial_colony_ships + 1
+    with pytest.raises(ValueError, match="Unknown ship type"):
+        await validate_and_deduct_build_cost(player.id, "colony_ship", db_session)
 
 
 # ---------------------------------------------------------------------------

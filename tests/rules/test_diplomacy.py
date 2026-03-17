@@ -437,3 +437,48 @@ async def test_accept_beyond_ambassador_limit_raises(db_session: AsyncSession):
     # p1 now has AMBASSADORS_PER_PLAYER active + 1 pending; acceptance must be rejected
     with pytest.raises(ValueError, match="ambassador"):
         await accept_diplomacy(game.id, p1.id, extra.id, round_number=1, db=db_session)
+
+
+# ---------------------------------------------------------------------------
+# Scoring integration: diplomacy VP flows into victory_service
+# ---------------------------------------------------------------------------
+
+
+async def test_diplomacy_vp_visible_to_victory_service(db_session: AsyncSession):
+    """get_diplomacy_vp returns VP that victory_service uses for final scoring."""
+    from app.services.victory_service import calculate_diplomacy_vp
+
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    # No relation yet — should be 0 VP
+    vp_before = await calculate_diplomacy_vp(db_session, p1.id, game.id)
+    assert vp_before == 0
+
+    # Activate one relation
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+
+    vp_after = await calculate_diplomacy_vp(db_session, p1.id, game.id)
+    assert vp_after == 1
+
+
+async def test_broken_diplomacy_does_not_contribute_vp_to_scoring(db_session: AsyncSession):
+    """Broken relations must not contribute VP to the victory service."""
+    from app.services.victory_service import calculate_diplomacy_vp
+
+    u1 = await _make_user(db_session, "alice")
+    u2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, u1.id, 1)
+    p2 = await _make_player(db_session, game.id, u2.id, 2)
+
+    r = await propose_diplomacy(game.id, p1.id, p2.id, round_number=1, db=db_session)
+    r = await accept_diplomacy(game.id, p2.id, r.id, round_number=1, db=db_session)
+    await break_diplomacy(game.id, p1.id, r.id, round_number=2, db=db_session)
+
+    vp = await calculate_diplomacy_vp(db_session, p1.id, game.id)
+    assert vp == 0

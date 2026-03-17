@@ -212,13 +212,13 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Delete/Rewrite: `tests/test_council.py`
 - Modify: `tests/rules/test_diplomacy.py`
 
-- [ ] Remove obsolete Council / resolution modules from the active project tree or archive them outside runtime and test paths
-- [ ] Ensure diplomacy is the only canonical inter-player relationship system exposed by the application
-- [ ] Remove stale imports, dead routes, dead test coverage, and dead README references that still imply Council-era behavior is supported
-- [ ] Reconfirm ambassador exchange, diplomacy break, ambassador return/removal, and traitor token handling as the complete supported diplomacy model
-- [ ] Keep diplomacy state visible through the correct API/UI paths and available to scoring logic where required
-- [ ] Write tests: no Council route invariant, diplomacy creation, diplomacy break, ambassador handling, traitor token assignment, scoring interaction
-- [ ] Run test suite - must pass before task 11
+- [x] Remove obsolete Council / resolution modules from the active project tree or archive them outside runtime and test paths
+- [x] Ensure diplomacy is the only canonical inter-player relationship system exposed by the application
+- [x] Remove stale imports, dead routes, dead test coverage, and dead README references that still imply Council-era behavior is supported
+- [x] Reconfirm ambassador exchange, diplomacy break, ambassador return/removal, and traitor token handling as the complete supported diplomacy model
+- [x] Keep diplomacy state visible through the correct API/UI paths and available to scoring logic where required
+- [x] Write tests: no Council route invariant, diplomacy creation, diplomacy break, ambassador handling, traitor token assignment, scoring interaction
+- [x] Run test suite - must pass before task 11
 
 ### Task 11: Canonicalize Final Scoring and Implement Faction Bonus Rules
 
