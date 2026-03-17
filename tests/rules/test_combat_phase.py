@@ -633,6 +633,178 @@ async def test_allied_players_on_same_hex_skip_combat(db_session: AsyncSession):
     assert len(surviving) == 2, "Both allied ships should survive"
 
 
+# ---------------------------------------------------------------------------
+# Damage persistence across combat rounds
+# ---------------------------------------------------------------------------
+
+def test_damage_persists_across_combat_rounds():
+    """Damage dealt in round 1 carries over to round 2 — ships are not repaired mid-battle.
+
+    Ship_a: computer_accuracy=100, cannon damage=1, no weapons for ship_b to fire back.
+    Hit formula: 1d6 + computer - shield >= 6. With computer=100 and shield=0, any roll hits.
+    Ship_b has 2 HP, so it must survive round 1 (takes 1 damage, hp=1) and die in round 2
+    (takes 1 more damage, hp=0). This only works if damage persists between rounds.
+    """
+    # side_a: cannon ship with computer=100, damage=1 per shot — guaranteed to hit every roll
+    # side_b: 2 HP, no weapons (so it never fires back), no shield
+    ship_a = CombatShipStats(
+        ship_id=1, player_id=1, ship_type="interceptor",
+        max_hp=5, current_hp=5, initiative=3,
+        computer_accuracy=100,  # roll + 100 - 0 = roll + 100 >= 6: always hits
+        shield_value=0,
+        weapons=[WeaponShot("cannon", 1, False)],
+        is_ancient=False,
+    )
+    ship_b = CombatShipStats(
+        ship_id=2, player_id=2, ship_type="interceptor",
+        max_hp=2, current_hp=2, initiative=1,
+        computer_accuracy=0,
+        shield_value=0,
+        weapons=[],  # no weapons; cannot retaliate
+        is_ancient=False,
+    )
+
+    log = run_full_combat([ship_a], [ship_b])
+    end = next(e for e in log if e.get("event") == "combat_end")
+    # a should win because b's hp was 2 and takes 1 guaranteed damage per round.
+    # Round 1: b hp = 2 - 1 = 1. Round 2: b hp = 1 - 1 = 0. Damage must have persisted.
+    assert end["winner"] == "side_a", "ship_a should win after accumulating damage over two rounds"
+    assert ship_b.current_hp == 0, "ship_b must be at 0 HP after rounds of accumulated damage"
+
+
+# ---------------------------------------------------------------------------
+# Draw: both sides simultaneously destroyed
+# ---------------------------------------------------------------------------
+
+def test_draw_when_both_destroyed_simultaneously():
+    """When both sides' last ships die in the same phase, result is a draw."""
+    # Both ships die on round 1 missile phase simultaneously
+    ship_a = CombatShipStats(
+        ship_id=1, player_id=1, ship_type="interceptor",
+        max_hp=1, current_hp=1, initiative=5,
+        computer_accuracy=100,  # always hits
+        shield_value=0,
+        weapons=[WeaponShot("missile", 10, True)],  # kills b instantly
+        is_ancient=False,
+    )
+    ship_b = CombatShipStats(
+        ship_id=2, player_id=2, ship_type="interceptor",
+        max_hp=1, current_hp=1, initiative=5,
+        computer_accuracy=100,  # always hits
+        shield_value=0,
+        weapons=[WeaponShot("missile", 10, True)],  # kills a instantly
+        is_ancient=False,
+    )
+    log = run_full_combat([ship_a], [ship_b])
+    end = next(e for e in log if e.get("event") == "combat_end")
+    assert end["winner"] == "draw"
+
+
+def test_draw_max_rounds_no_kills():
+    """When max rounds is reached with both sides alive, the result is a draw."""
+    # Ships with impenetrable shields can never be hit: computer 0, shield 100
+    ship_a = CombatShipStats(
+        ship_id=1, player_id=1, ship_type="interceptor",
+        max_hp=10, current_hp=10, initiative=2,
+        computer_accuracy=0,
+        shield_value=100,
+        weapons=[WeaponShot("cannon", 5, False)],
+        is_ancient=False,
+    )
+    ship_b = CombatShipStats(
+        ship_id=2, player_id=2, ship_type="interceptor",
+        max_hp=10, current_hp=10, initiative=2,
+        computer_accuracy=0,
+        shield_value=100,
+        weapons=[WeaponShot("cannon", 5, False)],
+        is_ancient=False,
+    )
+    log = run_full_combat([ship_a], [ship_b])
+    end = next(e for e in log if e.get("event") == "combat_end")
+    assert end["winner"] == "draw"
+    # Both still alive
+    assert ship_a.current_hp > 0
+    assert ship_b.current_hp > 0
+
+
+# ---------------------------------------------------------------------------
+# NPC survivors block sector claim
+# ---------------------------------------------------------------------------
+
+async def test_surviving_npc_blocks_sector_claim(db_session: AsyncSession):
+    """Sector is NOT claimed if NPC defenders survive the combat at that hex.
+
+    If ancients/GCDS remain alive after player combat is resolved, the
+    post-combat sector-claim step must be skipped.
+    """
+    user1 = await _make_user(db_session, "alice")
+    game = await _make_game(db_session)
+    p1 = await _make_player(db_session, game.id, user1.id, 1)
+    await _make_resources(db_session, p1.id)
+    await initialize_reputation_deck(db_session, game.id)
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=None)
+    await _add_cannon_blueprint(db_session, p1.id)
+    # Player ship with low HP — will be destroyed by ancient before the ancient dies
+    # To keep this deterministic, patch roll_attack so ancient always hits and player always misses
+    import app.services.combat_service as cs
+    orig = cs.roll_attack
+    call_count = {"n": 0}
+
+    def _alt_roll(c, s, rng=None):
+        # Ancient always hits player; player never hits ancient
+        call_count["n"] += 1
+        # ancient has player_id=None; we can't distinguish caller from here,
+        # so use call order: ancient fires first (higher initiative).
+        # Alternate: always return (6, True) so both sides hit — but give
+        # player low HP so player dies while ancient survives.
+        return (6, True)
+
+    cs.roll_attack = _alt_roll
+    try:
+        # Player with 1 HP (will die first), Ancient with 100 HP (won't die)
+        await _make_ship(db_session, game.id, p1.id, hex_tile.id, hp=1)
+        await _make_ship(db_session, game.id, None, hex_tile.id, is_ancient=True, ship_type="interceptor", hp=100)
+        await _resolve_combat_at_hex(game.id, hex_tile.id, 1, db_session)
+        await db_session.refresh(hex_tile)
+        # Ancient survived, sector must NOT be claimed by the player
+        assert hex_tile.owner_player_id is None, "Sector must not be claimed while NPC defenders survive"
+    finally:
+        cs.roll_attack = orig
+
+
+# ---------------------------------------------------------------------------
+# Initiative ordering in log
+# ---------------------------------------------------------------------------
+
+def test_initiative_order_logged_within_phase():
+    """Within the cannon phase, shots are logged in descending initiative order."""
+    ship_high = CombatShipStats(
+        ship_id=1, player_id=1, ship_type="interceptor",
+        max_hp=10, current_hp=10, initiative=10,
+        computer_accuracy=0, shield_value=0,
+        weapons=[WeaponShot("cannon", 1, False)],
+        is_ancient=False,
+    )
+    ship_low = CombatShipStats(
+        ship_id=2, player_id=2, ship_type="interceptor",
+        max_hp=10, current_hp=10, initiative=1,
+        computer_accuracy=0, shield_value=0,
+        weapons=[WeaponShot("cannon", 1, False)],
+        is_ancient=False,
+    )
+    log: list = []
+    resolve_combat_round([ship_high], [ship_low], log, combat_round=1)
+    cannon_shots = [e for e in log if e.get("phase") == "cannons"]
+    assert len(cannon_shots) == 2, "Both ships should fire a cannon shot"
+    # High-initiative ship should be logged first
+    assert cannon_shots[0]["shooter_ship_id"] == ship_high.ship_id
+    assert cannon_shots[1]["shooter_ship_id"] == ship_low.ship_id
+
+
+# ---------------------------------------------------------------------------
+# Test existing sector_claim_removes_previous_owner_structures
+# ---------------------------------------------------------------------------
+
 async def test_sector_claim_removes_previous_owner_structures(db_session: AsyncSession):
     """When a winner claims a sector, the previous owner's structures are removed.
 

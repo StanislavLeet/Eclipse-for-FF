@@ -25,11 +25,57 @@ The phase is stored in `games.current_phase` (enum: `action`, `combat`, `upkeep`
 
 ### Combat Phase
 
-- All hex tiles containing ships from more than one player trigger a battle.
-- Missiles fire first (before cannons), then cannons each round until one side is eliminated or retreats.
-- Retreat is only legal before the first cannon round in a battle.
-- Post-ship-combat: if a player's ships clear a sector of enemies, they may attack any population on that sector.
-- Winning a battle draws **reputation tiles** — not direct VP.
+All hex tiles where ships from more than one faction are present trigger combat.
+
+#### Weapon fire order within a combat round
+
+Each combat round has two sequential phases:
+1. **Missile phase**: all ships with missile weapons fire simultaneously (in descending initiative order for log ordering, but damage is applied simultaneously across all shooters in the phase).
+2. **Cannon phase**: all ships with cannon weapons fire simultaneously (same initiative-order log, simultaneous damage application).
+
+Initiative = base ship initiative + computer accuracy bonus. Ships with higher initiative appear first in the log within a phase, but simultaneous damage application means a ship destroyed in the same phase still fires before damage is resolved.
+
+#### Multi-player sector conflict resolution (chosen interpretation)
+
+When a sector contains ships from multiple players **and** neutral defenders (Ancients, Guardians, GCDS):
+
+1. **All players fight neutral defenders together as a single side** (Phase 1). Player ships are treated as one combined fleet vs. the NPC fleet. Reputation tiles earned from NPC kills are split evenly among surviving attackers (remainder to the player with the lowest player_id).
+2. **After neutral defenders are eliminated**, surviving player fleets fight each other.
+
+When a sector contains ships from 3 or more players (no neutral defenders):
+
+- **Sequential 1v1 battles** in ascending player_id order. The engine finds the first hostile pair (not in active diplomacy) and resolves their battle fully before moving to the next pair.
+- After each 1v1, ships are reloaded from the database so that destroyed ships are excluded from subsequent battles.
+- Players in an **active diplomatic relation** are skipped as opponents — they do not fight each other.
+- This continues until only one player's ships remain in the sector, or all remaining pairs are in active diplomacy.
+
+**Why sequential 1v1, not FFA (free-for-all)?** The Eclipse rulebook does not specify a simultaneous multi-way combat mechanic. The project adopts sequential 1v1 in sorted player_id order as the deterministic, unambiguous interpretation. This is documented here so future changes do not silently alter the interpretation.
+
+#### Retreat
+
+- Retreat moves a ship before combat resolves; the retreating ship is no longer on the contested hex when `_resolve_combat_at_hex` runs.
+- Retreat is only valid during the `combat` game phase.
+- Target hex must be wormhole-connected to the current hex and must contain no enemy ships.
+- Ships that retreated are NOT counted as destroyed; no reputation tiles are awarded for them.
+- If all ships of a player retreat from a hex, that player does not participate in combat and earns no reputation tiles from that hex.
+
+#### Damage persistence
+
+- Damage dealt to a ship accumulates across combat rounds within a single battle (HP does not reset between rounds).
+- Ships are only repaired at the **end of the entire combat phase** (after all hexes resolved), not between individual combat rounds or between sequential battles at the same hex.
+
+#### Post-combat sequence (in order)
+
+After the final battle at a hex, if exactly one player's ships remain and all neutral defenders are destroyed:
+
+1. **Population attack**: surviving cannons (not missiles) each fire at one enemy population cube on the hex. No shields protect population cubes (roll needed: 1d6 + computer ≥ 6). Killed cubes are returned to the former owner's supply.
+2. **Sector claim**: if the winner has an available influence disc, they place it on the sector. Any previous owner's disc is returned (and their disc count decremented). Previous owner's population cubes and structures are removed.
+3. **Discovery collection**: discovery tiles are collected at **explore time** (when the sector is first revealed), not after combat. There is no additional discovery draw after defeating Ancients at combat time. The sector may already have had its discovery tile collected when it was explored.
+
+#### End-of-phase repair
+
+After all contested hexes are resolved, `repair_all_ships_after_combat` restores every surviving on-board ship to its blueprint maximum HP. This is called once per combat phase, not once per battle.
+
 - Implementation: `app/services/combat_service.py`
 
 ### Upkeep Phase

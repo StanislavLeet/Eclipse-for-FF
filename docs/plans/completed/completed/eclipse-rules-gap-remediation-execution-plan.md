@@ -188,15 +188,15 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `docs/game-rules-reference.md`
 - Modify: `tests/rules/test_combat_phase.py`
 
-- [ ] Reconfirm conflict resolution for sectors containing more than two players and document the exact interpretation implemented in the project
-- [ ] Preserve missile attacks before normal weapon fire and normal weapon fire by initiative order
-- [ ] Reconfirm retreat timing, damage persistence within battle, and repair timing at end of combat phase
-- [ ] Reconfirm handling when neutral defenders and multiple player fleets share a sector
-- [ ] Reconfirm post-ship-combat population attack, sector claim, discovery collection, and end-of-combat repair sequencing
-- [ ] Ensure combat logs contain enough detail for deterministic replay and debugging in both backend tests and frontend combat UI
-- [ ] If any rule-book ambiguity remains for 3+ player combat ordering, document the chosen interpretation explicitly in the rules reference before treating the task as complete
-- [ ] Write tests: multi-player ordering, missile/cannon sequence, retreat legality, neutral-defender interaction, post-combat claim flow, end-of-phase repair
-- [ ] Run test suite - must pass before task 10
+- [x] Reconfirm conflict resolution for sectors containing more than two players and document the exact interpretation implemented in the project
+- [x] Preserve missile attacks before normal weapon fire and normal weapon fire by initiative order
+- [x] Reconfirm retreat timing, damage persistence within battle, and repair timing at end of combat phase
+- [x] Reconfirm handling when neutral defenders and multiple player fleets share a sector
+- [x] Reconfirm post-ship-combat population attack, sector claim, discovery collection, and end-of-combat repair sequencing
+- [x] Ensure combat logs contain enough detail for deterministic replay and debugging in both backend tests and frontend combat UI
+- [x] If any rule-book ambiguity remains for 3+ player combat ordering, document the chosen interpretation explicitly in the rules reference before treating the task as complete
+- [x] Write tests: multi-player ordering, missile/cannon sequence, retreat legality, neutral-defender interaction, post-combat claim flow, end-of-phase repair
+- [x] Run test suite - must pass before task 10
 
 ### Task 10: Remove Remaining Council Residue and Canonicalize Diplomacy
 
