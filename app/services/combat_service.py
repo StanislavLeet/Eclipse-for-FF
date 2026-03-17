@@ -20,11 +20,29 @@ Multi-player battle ordering (Task 14):
   - After ancients cleared: surviving players fight each other by turn_order.
   - 3+ players: sequential 1v1 battles until one player remains.
 
-Reputation tile rewards (rules-accurate, Task 13):
+Reputation tile rewards (rules-accurate):
   - 1 reputation tile per enemy player ship destroyed.
   - 2 reputation tiles per Ancient or GCDS ship destroyed.
   Reputation tiles replace direct VP-per-kill scoring.  Their VP values are
   revealed only at end-game scoring.
+  Only DESTROYED ships earn reputation tiles; retreated ships do not.
+  Combat draws (both sides alive after max rounds) award NO reputation tiles.
+
+Retreat consequences (rules-accurate):
+  - Retreat moves a ship before combat resolves; the ship is no longer on the
+    contested hex when _resolve_combat_at_hex runs.
+  - No reputation tiles are awarded for ships that retreated — only for ships
+    that were destroyed.
+  - If ALL ships of a player retreat from a contested hex, that player does not
+    participate in combat and earns no reputation tiles from that hex.
+
+VP separation:
+  - Discovery tiles award vp_awarded (stored on DiscoveryTile) for future
+    direct-VP effects; currently the only VP-bearing discovery tile is orbital,
+    whose VP is tracked via HexStructure (structure_vp) rather than vp_awarded.
+  - Combat earns reputation tiles (GameReputationTile) which are summed at
+    game-end scoring (reputation_vp); never via direct vp_count mutation.
+
 GCDS: special ancient ship (ship_type="gcds") with powerful weapon and shield stats.
 """
 

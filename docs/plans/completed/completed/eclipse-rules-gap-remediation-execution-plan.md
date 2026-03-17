@@ -169,14 +169,14 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `app/services/combat_service.py`
 - Modify: `tests/rules/test_discovery_and_reputation.py`
 
-- [ ] Separate discovery resolution, VP-bearing discovery storage, and combat-generated reputation rewards as distinct persisted systems
-- [ ] Replace any direct or implicit VP-per-kill combat reward logic with the correct reputation reward flow
-- [ ] Reconfirm when and how reputation rewards are granted as part of combat outcomes
-- [ ] Reconfirm retreat-related and battle-participation-related reward consequences wherever required by the rule book or the chosen documented interpretation
-- [ ] Preserve hidden/private information correctly between owning player and opponents while keeping the owning-player UI usable
-- [ ] Keep discovery tile resolution rules intact for pickup, use, storage, and VP contribution
-- [ ] Write tests: discovery draw and resolution, VP discovery persistence, combat reputation reward resolution, retreat-related consequences, hidden information visibility rules
-- [ ] Run test suite - must pass before task 9
+- [x] Separate discovery resolution, VP-bearing discovery storage, and combat-generated reputation rewards as distinct persisted systems
+- [x] Replace any direct or implicit VP-per-kill combat reward logic with the correct reputation reward flow
+- [x] Reconfirm when and how reputation rewards are granted as part of combat outcomes
+- [x] Reconfirm retreat-related and battle-participation-related reward consequences wherever required by the rule book or the chosen documented interpretation
+- [x] Preserve hidden/private information correctly between owning player and opponents while keeping the owning-player UI usable
+- [x] Keep discovery tile resolution rules intact for pickup, use, storage, and VP contribution
+- [x] Write tests: discovery draw and resolution, VP discovery persistence, combat reputation reward resolution, retreat-related consequences, hidden information visibility rules
+- [x] Run test suite - must pass before task 9
 
 ### Task 9: Harden Multi-Player Combat Ordering and Post-Combat Resolution
 

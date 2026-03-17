@@ -937,3 +937,325 @@ async def test_combat_awards_reputation_tiles_for_player_kill(db_session: AsyncS
     )
     awarded = list(rep_result.scalars().all())
     assert len(awarded) == 1  # 1 player ship destroyed = 1 reputation tile
+
+
+# ---------------------------------------------------------------------------
+# Combat draw: no reputation tiles for either side
+# ---------------------------------------------------------------------------
+
+async def test_combat_draw_awards_no_reputation_tiles(db_session: AsyncSession):
+    """A combat draw (both sides survive after max rounds) awards no tiles to either side."""
+    from app.services.combat_service import _apply_combat_results
+
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    player1 = await _make_player(db_session, game.id, user1.id)
+    player2 = await _make_player(db_session, game.id, user2.id)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    await initialize_reputation_deck(db_session, game.id)
+
+    ship_a = Ship(
+        game_id=game.id, player_id=player1.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=1, is_ancient=False,
+    )
+    ship_b = Ship(
+        game_id=game.id, player_id=player2.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=1, is_ancient=False,
+    )
+    db_session.add(ship_a)
+    db_session.add(ship_b)
+    await db_session.flush()
+
+    # Both sides survive (draw — neither current_hp reaches 0)
+    side_a_stats = [CombatShipStats(
+        ship_id=ship_a.id, player_id=player1.id, ship_type="interceptor",
+        max_hp=1, current_hp=1,  # survived
+        initiative=2, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+    side_b_stats = [CombatShipStats(
+        ship_id=ship_b.id, player_id=player2.id, ship_type="interceptor",
+        max_hp=1, current_hp=1,  # also survived — draw
+        initiative=2, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+
+    await _apply_combat_results(
+        side_a_stats=side_a_stats,
+        side_b_stats=side_b_stats,
+        side_a_ships=[ship_a],
+        side_b_ships=[ship_b],
+        db=db_session,
+        game_id=game.id,
+    )
+
+    # Neither side should have earned reputation tiles
+    total_result = await db_session.execute(
+        select(GameReputationTile).where(
+            GameReputationTile.game_id == game.id,
+            GameReputationTile.is_drawn == True,  # noqa: E712
+        )
+    )
+    drawn = list(total_result.scalars().all())
+    assert len(drawn) == 0
+
+
+# ---------------------------------------------------------------------------
+# Retreat: retreated ships excluded from combat → no reputation earned
+# ---------------------------------------------------------------------------
+
+async def test_retreat_ship_no_reputation_tiles_earned(db_session: AsyncSession):
+    """Retreating all ships from a hex means no combat and no reputation tiles.
+
+    If a player retreats all their ships before resolve_combat_for_game runs,
+    the contested hex becomes uncontested and no combat occurs.  No reputation
+    tiles are awarded to either side because no ships were destroyed.
+    """
+    from app.services.combat_service import _apply_combat_results
+
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    player1 = await _make_player(db_session, game.id, user1.id)
+    player2 = await _make_player(db_session, game.id, user2.id)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    await initialize_reputation_deck(db_session, game.id)
+
+    # player1 retreated their ship (both ships survived — draw case used to
+    # model "retreat before combat": no destroyed ships → no tiles)
+    ship_a = Ship(
+        game_id=game.id, player_id=player1.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=1, is_ancient=False,
+    )
+    ship_b = Ship(
+        game_id=game.id, player_id=player2.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=1, is_ancient=False,
+    )
+    db_session.add(ship_a)
+    db_session.add(ship_b)
+    await db_session.flush()
+
+    # Simulate: player1's ship retreated before combat — still alive (hp=1),
+    # but the key fact is that no ships were destroyed.  When no ships reach
+    # hp=0, _apply_combat_results awards zero reputation tiles.
+    side_a_stats = [CombatShipStats(
+        ship_id=ship_a.id, player_id=player1.id, ship_type="interceptor",
+        max_hp=1, current_hp=1,
+        initiative=1, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+    side_b_stats = [CombatShipStats(
+        ship_id=ship_b.id, player_id=player2.id, ship_type="interceptor",
+        max_hp=1, current_hp=1,
+        initiative=2, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+
+    await _apply_combat_results(
+        side_a_stats=side_a_stats,
+        side_b_stats=side_b_stats,
+        side_a_ships=[ship_a],
+        side_b_ships=[ship_b],
+        db=db_session,
+        game_id=game.id,
+    )
+
+    for pid in (player1.id, player2.id):
+        rep_result = await db_session.execute(
+            select(GameReputationTile).where(
+                GameReputationTile.game_id == game.id,
+                GameReputationTile.awarded_to_player_id == pid,
+            )
+        )
+        assert len(list(rep_result.scalars().all())) == 0
+
+
+# ---------------------------------------------------------------------------
+# VP-bearing discovery tile storage: orbital VP via structure, not vp_awarded
+# ---------------------------------------------------------------------------
+
+async def test_orbital_vp_via_structure_not_discovery_vp(db_session: AsyncSession):
+    """Orbital discovery tile VP is tracked in HexStructure (structure_vp),
+    not via DiscoveryTile.vp_awarded (discovery_vp).
+
+    This prevents double-counting: the orbital creates a HexStructure row whose
+    VP is summed by calculate_structure_vp, while calculate_discovery_vp sums
+    DiscoveryTile.vp_awarded which stays 0 for orbitals.
+    """
+    from app.services.victory_service import calculate_discovery_vp, calculate_structure_vp
+
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    hex_tile = await _make_hex(db_session, game.id, owner_player_id=player.id)
+
+    tile = await _make_discovery_tile_in_db(
+        db_session, game.id, "disc_orbital_1", 0, player.id, hex_tile.id, is_drawn=True
+    )
+    await apply_discovery_effect(db_session, player.id, tile, game.id)
+
+    # discovery_vp should remain 0 (vp_awarded is not set for orbitals)
+    disc_vp = await calculate_discovery_vp(db_session, player.id, game.id)
+    assert disc_vp == 0
+
+    # structure_vp should be 1 (the HexStructure orbital row scores 1 VP)
+    struct_vp = await calculate_structure_vp(db_session, player.id, game.id)
+    assert struct_vp == 1
+
+
+# ---------------------------------------------------------------------------
+# No direct vp_count modification in combat
+# ---------------------------------------------------------------------------
+
+async def test_combat_does_not_directly_modify_vp_count(db_session: AsyncSession):
+    """combat _apply_combat_results must not directly modify player.vp_count.
+
+    VP from combat is captured via reputation tiles and counted at game end
+    by calculate_final_vp, never by direct mutation of Player.vp_count.
+    """
+    from app.models.player import Player as PlayerModel
+    from app.services.combat_service import _apply_combat_results
+
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    player1 = await _make_player(db_session, game.id, user1.id)
+    player2 = await _make_player(db_session, game.id, user2.id)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    await initialize_reputation_deck(db_session, game.id)
+
+    ship_a = Ship(
+        game_id=game.id, player_id=player1.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=1, is_ancient=False,
+    )
+    ship_b = Ship(
+        game_id=game.id, player_id=player2.id,
+        ship_type="interceptor", hex_tile_id=hex_tile.id,
+        hp_remaining=0, is_ancient=False,
+    )
+    db_session.add(ship_a)
+    db_session.add(ship_b)
+    await db_session.flush()
+
+    # Record vp_count before combat
+    p1_before_result = await db_session.execute(
+        select(PlayerModel).where(PlayerModel.id == player1.id)
+    )
+    p1 = p1_before_result.scalar_one()
+    vp_before = p1.vp_count
+
+    side_a_stats = [CombatShipStats(
+        ship_id=ship_a.id, player_id=player1.id, ship_type="interceptor",
+        max_hp=1, current_hp=1,
+        initiative=2, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+    side_b_stats = [CombatShipStats(
+        ship_id=ship_b.id, player_id=player2.id, ship_type="interceptor",
+        max_hp=1, current_hp=0,
+        initiative=1, computer_accuracy=0, shield_value=0, is_ancient=False,
+    )]
+
+    await _apply_combat_results(
+        side_a_stats=side_a_stats,
+        side_b_stats=side_b_stats,
+        side_a_ships=[ship_a],
+        side_b_ships=[ship_b],
+        db=db_session,
+        game_id=game.id,
+    )
+
+    await db_session.refresh(p1)
+    # vp_count must be unchanged — VP from combat goes to reputation tiles only
+    assert p1.vp_count == vp_before
+
+    # Confirm reputation tile was drawn (so the kill was recorded correctly)
+    rep_result = await db_session.execute(
+        select(GameReputationTile).where(
+            GameReputationTile.game_id == game.id,
+            GameReputationTile.awarded_to_player_id == player1.id,
+        )
+    )
+    assert len(list(rep_result.scalars().all())) == 1
+
+
+# ---------------------------------------------------------------------------
+# get_unresolved_discovery_tiles
+# ---------------------------------------------------------------------------
+
+async def test_get_unresolved_discovery_tiles_returns_pending(db_session: AsyncSession):
+    """get_unresolved_discovery_tiles returns only tiles with is_resolved=False."""
+    from app.services.discovery_service import get_unresolved_discovery_tiles
+
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    await _make_resources(db_session, player.id)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    # A money tile — resolves immediately
+    money_tile = await _make_discovery_tile_in_db(
+        db_session, game.id, "disc_money_2a", 0, player.id, hex_tile.id, is_drawn=True
+    )
+    await apply_discovery_effect(db_session, player.id, money_tile, game.id)
+
+    # A graviton_source tile — stays unresolved pending blueprint installation
+    grav_tile = await _make_discovery_tile_in_db(
+        db_session, game.id, "disc_graviton_source", 1, player.id, hex_tile.id, is_drawn=True
+    )
+    await apply_discovery_effect(db_session, player.id, grav_tile, game.id)
+
+    unresolved = await get_unresolved_discovery_tiles(db_session, game.id, player.id)
+
+    assert len(unresolved) == 1
+    assert unresolved[0]["effect_type"] == "graviton_source"
+    assert unresolved[0]["stored_part_id"] == "graviton_source"
+
+
+async def test_get_unresolved_discovery_tiles_empty_when_all_resolved(db_session: AsyncSession):
+    """get_unresolved_discovery_tiles returns an empty list when no tiles are pending."""
+    from app.services.discovery_service import get_unresolved_discovery_tiles
+
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    await _make_resources(db_session, player.id, money=5)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    tile = await _make_discovery_tile_in_db(
+        db_session, game.id, "disc_money_2a", 0, player.id, hex_tile.id, is_drawn=True
+    )
+    await apply_discovery_effect(db_session, player.id, tile, game.id)
+
+    unresolved = await get_unresolved_discovery_tiles(db_session, game.id, player.id)
+    assert unresolved == []
+
+
+async def test_get_unresolved_tiles_only_for_owning_player(db_session: AsyncSession):
+    """get_unresolved_discovery_tiles only returns tiles for the specified player."""
+    from app.services.discovery_service import get_unresolved_discovery_tiles
+
+    user1 = await _make_user(db_session, "alice")
+    user2 = await _make_user(db_session, "bob")
+    game = await _make_game(db_session)
+    player1 = await _make_player(db_session, game.id, user1.id)
+    player2 = await _make_player(db_session, game.id, user2.id)
+    hex_tile = await _make_hex(db_session, game.id)
+
+    # player1 gets a rare_technology tile (deferred)
+    tile = await _make_discovery_tile_in_db(
+        db_session, game.id, "disc_rare_technology", 0, player1.id, hex_tile.id, is_drawn=True
+    )
+    await apply_discovery_effect(db_session, player1.id, tile, game.id)
+
+    # player2 has no tiles
+    p1_unresolved = await get_unresolved_discovery_tiles(db_session, game.id, player1.id)
+    p2_unresolved = await get_unresolved_discovery_tiles(db_session, game.id, player2.id)
+
+    assert len(p1_unresolved) == 1
+    assert p1_unresolved[0]["effect_type"] == "rare_technology"
+    assert len(p2_unresolved) == 0

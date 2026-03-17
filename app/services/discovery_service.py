@@ -240,6 +240,48 @@ async def count_remaining_discovery_tiles(db: AsyncSession, game_id: int) -> int
     return result.scalar() or 0
 
 
+async def get_unresolved_discovery_tiles(
+    db: AsyncSession,
+    game_id: int,
+    player_id: int,
+) -> list[dict[str, Any]]:
+    """Return drawn but unresolved (pending) discovery tiles for a player.
+
+    Deferred effects — graviton_source and rare_technology — are not resolved
+    until the player takes the follow-up action (blueprint installation or rare
+    tech selection).  This function surfaces them so the frontend can prompt
+    the player for the required action.
+
+    Private to the owning player: effect details are only shown to the player
+    who holds the tile.
+    """
+    result = await db.execute(
+        select(DiscoveryTile).where(
+            DiscoveryTile.game_id == game_id,
+            DiscoveryTile.drawn_by_player_id == player_id,
+            DiscoveryTile.is_drawn == True,  # noqa: E712
+            DiscoveryTile.is_resolved == False,  # noqa: E712
+        )
+    )
+    tiles = list(result.scalars().all())
+
+    output = []
+    for tile in tiles:
+        try:
+            template = get_discovery_tile(tile.discovery_template_id)
+        except KeyError:
+            continue
+        output.append({
+            "id": tile.id,
+            "discovery_template_id": tile.discovery_template_id,
+            "name": template.name,
+            "effect_type": template.effect_type,
+            "stored_part_id": tile.resolution_stored_part_id,
+            "hex_tile_id": tile.hex_tile_id,
+        })
+    return output
+
+
 # ---------------------------------------------------------------------------
 # Reputation deck helpers
 # ---------------------------------------------------------------------------
