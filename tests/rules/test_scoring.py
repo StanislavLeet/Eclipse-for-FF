@@ -16,6 +16,7 @@ from app.models.user import User
 from app.services.victory_service import (
     calculate_diplomacy_vp,
     calculate_discovery_vp,
+    calculate_faction_bonus_vp,
     calculate_final_vp,
     calculate_reputation_vp,
     calculate_sector_vp,
@@ -475,7 +476,7 @@ async def test_final_vp_combines_all_sources(db_session: AsyncSession):
     players = await calculate_final_vp(db_session, game)
     await db_session.refresh(p1)
 
-    assert p1.vp_count == 8  # 2+2+1+2+0+1 (monolith tech has no vp effect; VP from structure)
+    assert p1.vp_count == 8  # 2+2+1+2+0+1+0 (no faction_id → 0 faction_bonus; monolith tech has no vp effect; VP from structure)
     bd = p1.score_breakdown
     assert bd["sector"] == 2
     assert bd["reputation"] == 2
@@ -497,7 +498,7 @@ async def test_final_vp_score_breakdown_key_set(db_session: AsyncSession):
     await calculate_final_vp(db_session, game)
     await db_session.refresh(player)
 
-    keys = {"sector", "reputation", "discovery", "structure", "tech", "diplomacy", "traitor_penalty", "total"}
+    keys = {"sector", "reputation", "discovery", "structure", "tech", "diplomacy", "faction_bonus", "traitor_penalty", "total"}
     assert keys.issubset(set(player.score_breakdown.keys()))
 
 
@@ -572,3 +573,163 @@ async def test_no_tie_highest_vp_wins(db_session: AsyncSession):
 async def test_no_players_returns_none(db_session: AsyncSession):
     winner = await determine_winner(db_session, [])
     assert winner is None
+
+
+# ---------------------------------------------------------------------------
+# Faction bonus VP — per-faction scoring rules
+# ---------------------------------------------------------------------------
+
+
+async def test_faction_bonus_no_faction_id_is_zero(db_session: AsyncSession):
+    """Players without a faction_id score 0 faction bonus VP."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    assert player.faction_id is None
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0
+
+
+async def test_faction_bonus_terran_directorate_zero(db_session: AsyncSession):
+    """Terran Directorate bonus = standard diplomacy VP (already counted); extra = 0."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "terran_directorate"
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0
+
+
+async def test_faction_bonus_eridani_empire_money(db_session: AsyncSession):
+    """Eridani Empire scores 1 VP per 3 money remaining (floor division)."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "eridani_empire"
+    await _make_resources(db_session, player.id, money=9)
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 3  # 9 // 3 = 3
+
+
+async def test_faction_bonus_eridani_empire_floor_division(db_session: AsyncSession):
+    """Money not divisible by 3 is rounded down."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "eridani_empire"
+    await _make_resources(db_session, player.id, money=7)
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 2  # 7 // 3 = 2
+
+
+async def test_faction_bonus_hydran_progress_category_threshold(db_session: AsyncSession):
+    """Hydran Progress scores 1 VP per tech category with 3+ technologies."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "hydran_progress"
+    # 3 military techs → 1 VP; 2 grid techs → 0 VP (only 2, not 3)
+    for tech_id in ("improved_hull", "phase_shield", "gauss_shield"):
+        db_session.add(PlayerTechnology(player_id=player.id, tech_id=tech_id, acquired_round=1))
+    for tech_id in ("nuclear_drive", "fusion_drive"):
+        db_session.add(PlayerTechnology(player_id=player.id, tech_id=tech_id, acquired_round=1))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 1  # only military reaches 3
+
+
+async def test_faction_bonus_orion_hegemony_high_rep_tiles(db_session: AsyncSession):
+    """Orion Hegemony scores 1 VP per awarded reputation tile with value >= 3."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "orion_hegemony"
+    # One low tile (2 VP) and two high tiles (3 VP, 4 VP)
+    await _make_reputation_tile(db_session, game.id, player.id, "rep_2_a", 0)
+    await _make_reputation_tile(db_session, game.id, player.id, "rep_3_a", 1)
+    await _make_reputation_tile(db_session, game.id, player.id, "rep_4_a", 2)
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 2  # rep_3_a and rep_4_a count; rep_2_a does not
+
+
+async def test_faction_bonus_exiles_controls_galactic_center(db_session: AsyncSession):
+    """Exiles score 2 VP when they control the Galactic Center."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "exiles"
+    await _make_hex(db_session, game.id, owner_player_id=player.id, q=0, r=0, tile_template_id="GC")
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 2
+
+
+async def test_faction_bonus_exiles_no_galactic_center(db_session: AsyncSession):
+    """Exiles score 0 VP when they do not control the Galactic Center."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "exiles"
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 0
+
+
+async def test_faction_bonus_the_enlightened_categories_and_rare(db_session: AsyncSession):
+    """The Enlightened score 1 VP per tech category present, +1 VP for owning rare tech."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "the_enlightened"
+    # 1 military, 1 grid, 1 rare → 3 categories = 3 VP + 1 for rare = 4 VP
+    db_session.add(PlayerTechnology(player_id=player.id, tech_id="improved_hull", acquired_round=1))
+    db_session.add(PlayerTechnology(player_id=player.id, tech_id="nuclear_drive", acquired_round=1))
+    db_session.add(PlayerTechnology(player_id=player.id, tech_id="cloaking_device", acquired_round=1))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 4  # military + grid + rare = 3 categories + 1 rare bonus
+
+
+async def test_faction_bonus_the_enlightened_no_rare(db_session: AsyncSession):
+    """The Enlightened without rare technology: no rare VP bonus."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "the_enlightened"
+    # 1 military only → 1 category, no rare bonus
+    db_session.add(PlayerTechnology(player_id=player.id, tech_id="improved_hull", acquired_round=1))
+    await db_session.flush()
+
+    bonus = await calculate_faction_bonus_vp(db_session, player, game.id)
+    assert bonus == 1  # 1 category, no rare
+
+
+async def test_faction_bonus_included_in_final_vp(db_session: AsyncSession):
+    """calculate_final_vp includes faction_bonus in score_breakdown and total."""
+    user = await _make_user(db_session)
+    game = await _make_game(db_session)
+    player = await _make_player(db_session, game.id, user.id)
+    player.faction_id = "eridani_empire"
+    await _make_resources(db_session, player.id, money=6)
+    await db_session.flush()
+
+    await calculate_final_vp(db_session, game)
+    await db_session.refresh(player)
+
+    bd = player.score_breakdown
+    assert "faction_bonus" in bd
+    assert bd["faction_bonus"] == 2  # 6 // 3 = 2
+    assert bd["total"] == bd["sector"] + bd["reputation"] + bd["discovery"] + bd["structure"] + bd["tech"] + bd["diplomacy"] + bd["faction_bonus"] + bd["traitor_penalty"]

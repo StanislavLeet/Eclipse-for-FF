@@ -231,15 +231,15 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `docs/game-rules-reference.md`
 - Modify: `tests/rules/test_scoring.py`
 
-- [ ] Implement faction-specific end-game bonus scoring from faction data as executable runtime logic rather than documentation-only metadata
-- [ ] Canonicalize traitor-token penalty so the same rule/value is used consistently across code, tests, and docs
-- [ ] Canonicalize Monolith scoring so the same rule/value is used consistently across code, tests, and docs
-- [ ] Reconfirm the full scoring model: printed sector VP, reputation tiles, VP discovery tiles, Monoliths, technology track VP, faction bonus VP, diplomacy/ambassador VP where applicable, and traitor-token penalty
-- [ ] Remove any remaining direct VP-for-kills logic or flat VP-per-owned-sector residue from final scoring
-- [ ] Persist and expose a complete final scoring breakdown suitable for frontend display and end-game verification
-- [ ] Reconfirm tiebreaker handling and document the selected interpretation in the rules reference
-- [ ] Write tests: category scoring, per-faction bonus scoring, traitor penalty, Monolith scoring, tiebreaker behavior, score-breakdown serialization
-- [ ] Run test suite - must pass before task 12
+- [x] Implement faction-specific end-game bonus scoring from faction data as executable runtime logic rather than documentation-only metadata
+- [x] Canonicalize traitor-token penalty so the same rule/value is used consistently across code, tests, and docs
+- [x] Canonicalize Monolith scoring so the same rule/value is used consistently across code, tests, and docs
+- [x] Reconfirm the full scoring model: printed sector VP, reputation tiles, VP discovery tiles, Monoliths, technology track VP, faction bonus VP, diplomacy/ambassador VP where applicable, and traitor-token penalty
+- [x] Remove any remaining direct VP-for-kills logic or flat VP-per-owned-sector residue from final scoring
+- [x] Persist and expose a complete final scoring breakdown suitable for frontend display and end-game verification
+- [x] Reconfirm tiebreaker handling and document the selected interpretation in the rules reference
+- [x] Write tests: category scoring, per-faction bonus scoring, traitor penalty, Monolith scoring, tiebreaker behavior, score-breakdown serialization
+- [x] Run test suite - must pass before task 12
 
 ### Task 12: Full Playthrough Verification and Handoff Documentation
 

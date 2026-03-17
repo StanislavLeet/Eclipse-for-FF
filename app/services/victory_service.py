@@ -29,10 +29,13 @@ from app.models.discovery_tile import DiscoveryTile
 from app.models.game import Game, GameStatus
 from app.models.hex_structure import HexStructure, STRUCTURE_VP
 from app.models.hex_tile import HexTile
+from app.models.planet_population import PlanetPopulation
 from app.models.player import Player
 from app.models.player_resources import PlayerResources
 from app.models.player_technology import PlayerTechnology
 from app.models.reputation_tile import GameReputationTile
+from app.models.ship import Ship
+from app.models.ship_blueprint import ShipBlueprint
 
 # VP deducted from the player who holds the traitor token.
 # Base game rules have no official penalty; set > 0 for a house-rule variant.
@@ -139,6 +142,153 @@ async def calculate_diplomacy_vp(db: AsyncSession, player_id: int, game_id: int)
     return await get_diplomacy_vp(game_id, player_id, db)
 
 
+async def calculate_faction_bonus_vp(
+    db: AsyncSession, player: Player, game_id: int
+) -> int:
+    """Compute faction-specific end-game VP bonus for a player.
+
+    Each faction has a unique scoring condition documented in
+    FactionData.faction_vp_bonus.  This function implements the conditions
+    as executable runtime logic.
+
+    Returns 0 when:
+    - the player has no faction_id set
+    - the faction's bonus is already captured by another standard scoring source
+      (terran_directorate: their bonus equals standard diplomacy VP, already counted)
+    """
+    faction_id = player.faction_id
+    if not faction_id:
+        return 0
+
+    if faction_id == "eridani_empire":
+        # 1 VP for every 3 money remaining in the treasury
+        res_result = await db.execute(
+            select(PlayerResources).where(PlayerResources.player_id == player.id)
+        )
+        resources = res_result.scalar_one_or_none()
+        if resources is None:
+            return 0
+        return resources.money // 3
+
+    if faction_id == "hydran_progress":
+        # 1 VP for each technology category in which you own 3 or more technologies
+        result = await db.execute(
+            select(PlayerTechnology).where(PlayerTechnology.player_id == player.id)
+        )
+        owned = list(result.scalars().all())
+        category_counts: dict[str, int] = {}
+        for pt in owned:
+            try:
+                tech = get_technology(pt.tech_id)
+                cat = tech.category.value
+                category_counts[cat] = category_counts.get(cat, 0) + 1
+            except KeyError:
+                pass
+        return sum(1 for count in category_counts.values() if count >= 3)
+
+    if faction_id == "planta":
+        # 1 VP for each placed population cube beyond the first 8
+        result = await db.execute(
+            select(PlanetPopulation).where(
+                PlanetPopulation.owner_player_id == player.id
+            )
+        )
+        placed = len(list(result.scalars().all()))
+        return max(0, placed - 8)
+
+    if faction_id == "descendants_of_draco":
+        # 2 VP for each ancient ship part installed on any blueprint
+        from app.data.ship_parts import get_component
+
+        result = await db.execute(
+            select(ShipBlueprint).where(ShipBlueprint.player_id == player.id)
+        )
+        blueprints = list(result.scalars().all())
+        ancient_count = 0
+        for bp in blueprints:
+            for slot in (bp.slots or []):
+                if slot:
+                    try:
+                        part = get_component(slot)
+                        if part.is_ancient_part:
+                            ancient_count += 1
+                    except KeyError:
+                        pass
+        return ancient_count * 2
+
+    if faction_id == "mechanema":
+        # 1 VP for every 4 ships currently on the board
+        result = await db.execute(
+            select(Ship).where(
+                Ship.game_id == game_id,
+                Ship.player_id == player.id,
+                Ship.hex_tile_id.is_not(None),
+            )
+        )
+        ship_count = len(list(result.scalars().all()))
+        return ship_count // 4
+
+    if faction_id == "orion_hegemony":
+        # 1 VP for each awarded reputation tile with VP value 3 or higher
+        result = await db.execute(
+            select(GameReputationTile).where(
+                GameReputationTile.game_id == game_id,
+                GameReputationTile.awarded_to_player_id == player.id,
+                GameReputationTile.is_drawn == True,  # noqa: E712
+            )
+        )
+        tiles = list(result.scalars().all())
+        bonus = 0
+        for tile in tiles:
+            try:
+                template = get_reputation_tile(tile.reputation_template_id)
+                if template.vp_value >= 3:
+                    bonus += 1
+            except KeyError:
+                pass
+        return bonus
+
+    if faction_id == "exiles":
+        # 2 VP if the player controls the Galactic Center sector
+        result = await db.execute(
+            select(HexTile).where(
+                HexTile.game_id == game_id,
+                HexTile.owner_player_id == player.id,
+                HexTile.tile_template_id == "GC",
+            )
+        )
+        return 2 if result.scalar_one_or_none() is not None else 0
+
+    if faction_id == "the_enlightened":
+        # 1 VP per unique standard tech category in which you own at least one tech,
+        # plus 1 additional VP if you own at least one rare technology
+        result = await db.execute(
+            select(PlayerTechnology).where(PlayerTechnology.player_id == player.id)
+        )
+        owned = list(result.scalars().all())
+        categories_present: set[str] = set()
+        has_rare = False
+        for pt in owned:
+            try:
+                tech = get_technology(pt.tech_id)
+                cat = tech.category.value
+                # Exclude ancient — not a researchable category
+                if cat != "ancient":
+                    categories_present.add(cat)
+                if cat == "rare":
+                    has_rare = True
+            except KeyError:
+                pass
+        bonus = len(categories_present)
+        if has_rare:
+            bonus += 1
+        return bonus
+
+    # terran_directorate: faction bonus = standard diplomacy VP (already counted)
+    # Any unknown faction: 0
+    return 0
+
+
 async def calculate_traitor_penalty(db: AsyncSession, player_id: int) -> int:
     """Return VP penalty for holding the traitor token.
 
@@ -176,6 +326,7 @@ async def calculate_final_vp(db: AsyncSession, game: Game) -> list[Player]:
         structure_vp = await calculate_structure_vp(db, player.id, game.id)
         tech_vp = await calculate_tech_vp(db, player.id)
         diplomacy_vp = await calculate_diplomacy_vp(db, player.id, game.id)
+        faction_bonus = await calculate_faction_bonus_vp(db, player, game.id)
         traitor_penalty = await calculate_traitor_penalty(db, player.id)
 
         total_vp = (
@@ -185,6 +336,7 @@ async def calculate_final_vp(db: AsyncSession, game: Game) -> list[Player]:
             + structure_vp
             + tech_vp
             + diplomacy_vp
+            + faction_bonus
             - traitor_penalty
         )
         player.vp_count = total_vp
@@ -195,6 +347,7 @@ async def calculate_final_vp(db: AsyncSession, game: Game) -> list[Player]:
             "structure": structure_vp,
             "tech": tech_vp,
             "diplomacy": diplomacy_vp,
+            "faction_bonus": faction_bonus,
             "traitor_penalty": -traitor_penalty,
             "total": total_vp,
         }
