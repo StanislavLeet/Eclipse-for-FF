@@ -101,13 +101,14 @@ def calculate_effective_cost(tech: Technology, owned_count_in_category: int) -> 
     """Return the effective science cost after same-category discount.
 
     Each technology already owned in the same category reduces the cost by 1,
-    down to a minimum of 0.
+    down to a minimum of 1 (per the canonical rules model — research always costs
+    at least 1 science).
 
     Rare technologies do not receive same-category discounts — pass
     owned_count_in_category=0 for rare techs.
     """
     discounted = tech.base_cost - owned_count_in_category
-    return max(0, discounted)
+    return max(1, discounted)
 
 
 # ---------------------------------------------------------------------------

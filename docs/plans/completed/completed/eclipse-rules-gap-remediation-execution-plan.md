@@ -137,13 +137,13 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `app/routers/research.py`
 - Modify: `tests/rules/test_research.py`
 
-- [ ] Enforce the canonical same-category discount floor exactly as required by the rules model used in the project docs
-- [ ] Ensure rare technologies do not receive invalid standard discount treatment
-- [ ] Reconfirm prerequisite enforcement and duplicate ownership rejection under the corrected cost logic
-- [ ] Reconfirm that extra activations or special interactions granted by faction or technology effects integrate correctly with the turn engine after cost corrections
-- [ ] Keep market setup and API responses consistent with the corrected rules model
-- [ ] Write tests: final-cost floor, rare-tech no-discount, prerequisites, duplicate ownership rejection, extra-effect integration
-- [ ] Run test suite - must pass before task 7
+- [x] Enforce the canonical same-category discount floor exactly as required by the rules model used in the project docs
+- [x] Ensure rare technologies do not receive invalid standard discount treatment
+- [x] Reconfirm prerequisite enforcement and duplicate ownership rejection under the corrected cost logic
+- [x] Reconfirm that extra activations or special interactions granted by faction or technology effects integrate correctly with the turn engine after cost corrections
+- [x] Keep market setup and API responses consistent with the corrected rules model
+- [x] Write tests: final-cost floor, rare-tech no-discount, prerequisites, duplicate ownership rejection, extra-effect integration
+- [x] Run test suite - must pass before task 7
 
 ### Task 7: Remove Species Fallback from Blueprint and Starting Ship Logic
 

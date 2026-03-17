@@ -214,16 +214,19 @@ class TestCostCalculation:
     def test_discount_reduces_cost_by_one_per_owned(self):
         tech = get_technology("ion_cannon")  # base_cost=2
         assert calculate_effective_cost(tech, 1) == 1
-        assert calculate_effective_cost(tech, 2) == 0
+        # Floor is 1, not 0 (canonical rules: always pay at least 1 science)
+        assert calculate_effective_cost(tech, 2) == 1
 
-    def test_cost_never_below_zero(self):
+    def test_cost_never_below_one(self):
+        """Canonical rules: category discount floor is 1, not 0."""
         tech = get_technology("ion_cannon")  # base_cost=2
-        assert calculate_effective_cost(tech, 10) == 0
+        assert calculate_effective_cost(tech, 10) == 1
 
     def test_expensive_tech_discount(self):
         tech = get_technology("antimatter_cannon")  # base_cost=9
         assert calculate_effective_cost(tech, 3) == 6
-        assert calculate_effective_cost(tech, 9) == 0
+        # Floor at 1 when discount exceeds base cost
+        assert calculate_effective_cost(tech, 9) == 1
 
     async def test_count_techs_in_category_empty(self, db_session: AsyncSession):
         # Insert a player directly for unit test

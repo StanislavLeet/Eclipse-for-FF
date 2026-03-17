@@ -389,9 +389,19 @@ def test_calculate_effective_cost_with_discount():
     assert calculate_effective_cost(tech, 2) == 2
 
 
-def test_calculate_effective_cost_floor_at_zero():
+def test_calculate_effective_cost_floor_at_minimum_one():
+    """Category discount can never reduce research cost below 1 (canonical rules)."""
     tech = get_technology("ion_cannon")  # base_cost=2
-    assert calculate_effective_cost(tech, 5) == 0
+    # Even with more discounts than the base cost, floor is 1
+    assert calculate_effective_cost(tech, 5) == 1
+    assert calculate_effective_cost(tech, 2) == 1
+    assert calculate_effective_cost(tech, 100) == 1
+
+
+def test_calculate_effective_cost_exactly_one_when_fully_discounted():
+    """Cost lands at exactly 1 when discount equals base cost."""
+    tech = get_technology("improved_hull")  # base_cost=2
+    assert calculate_effective_cost(tech, 2) == 1
 
 
 async def test_category_discount_applied_during_research(db_session: AsyncSession):
@@ -669,3 +679,128 @@ async def test_available_techs_shows_effective_cost(db_client: AsyncClient):
     # advanced_mining: no owned nano techs → effective_cost == base_cost (3)
     assert tech_map["advanced_mining"]["effective_cost"] == 3
     assert tech_map["advanced_mining"]["base_cost"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Minimum cost floor = 1 (rules-canonical)
+# ---------------------------------------------------------------------------
+
+async def test_deeply_discounted_tech_costs_minimum_one(db_session: AsyncSession):
+    """Even with many same-category techs owned, cost floors at 1, never 0."""
+    game, player, resources = await _make_game_and_player(db_session, science=50)
+    await initialize_tech_market(db_session, game.id)
+
+    # Research all non-chained military techs to build up a large discount pool
+    await apply_research(player.id, "improved_hull", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "gauss_shield", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "neural_targeting", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "ion_cannon", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "flux_missile", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "positron_computer", 1, db_session, game_id=game.id)
+
+    count = await count_techs_in_category(player.id, TechCategory.military, db_session)
+    assert count == 6
+
+    # sentient_hull: base_cost=3, 6 owned military → discount=6, would be -3 without floor
+    tech = get_technology("sentient_hull")
+    effective = calculate_effective_cost(tech, count)
+    assert effective == 1  # floor enforced at 1, not 0 or negative
+
+    # Verify it actually costs 1 when researched (not free)
+    science_before = resources.science
+    await db_session.refresh(resources)
+    science_before = resources.science
+    await apply_research(player.id, "sentient_hull", 1, db_session, game_id=game.id)
+    await db_session.refresh(resources)
+    assert resources.science == science_before - 1
+
+
+# ---------------------------------------------------------------------------
+# Rare technology: prerequisite enforcement and no-discount rule
+# ---------------------------------------------------------------------------
+
+async def test_rare_tech_with_prerequisite_requires_rare_prereq(db_session: AsyncSession):
+    """distortion_shield requires point_defense (a rare prerequisite)."""
+    game, player, resources = await _make_game_and_player(db_session, science=30)
+    await initialize_tech_market(db_session, game.id)
+
+    # Cannot research distortion_shield without point_defense
+    with pytest.raises(ValueError, match="Missing prerequisite"):
+        await validate_research(player.id, "distortion_shield", db_session, game_id=game.id)
+
+    # Research point_defense first
+    await apply_research(player.id, "point_defense", 1, db_session, game_id=game.id)  # base=4
+
+    # Now distortion_shield should validate
+    tech, effective_cost = await validate_research(
+        player.id, "distortion_shield", db_session, game_id=game.id
+    )
+    assert tech.tech_id == "distortion_shield"
+    # distortion_shield is rare (base=7); owned_count must be 0 → effective_cost=7
+    assert effective_cost == 7
+
+
+async def test_rare_tech_prerequisite_satisfied_still_costs_full_base(db_session: AsyncSession):
+    """Owning the rare prerequisite does not discount the rare tech being researched."""
+    game, player, resources = await _make_game_and_player(db_session, science=30)
+    await initialize_tech_market(db_session, game.id)
+
+    # Research point_defense (base=4, no prereq)
+    await apply_research(player.id, "point_defense", 1, db_session, game_id=game.id)
+    await db_session.refresh(resources)
+    science_after_pd = resources.science
+
+    # distortion_shield (base=7, rare) — no category discount for rare
+    await apply_research(player.id, "distortion_shield", 1, db_session, game_id=game.id)
+    await db_session.refresh(resources)
+    assert resources.science == science_after_pd - 7  # full base cost, no rare discount
+
+
+# ---------------------------------------------------------------------------
+# Extra-effect integration: special effects recorded and do not break research
+# ---------------------------------------------------------------------------
+
+async def test_research_nanorobots_special_effect_recorded(db_session: AsyncSession):
+    """Nanorobots 'build_anywhere' effect is accessible through the PlayerTechnology record."""
+    game, player, resources = await _make_game_and_player(db_session, science=20)
+    await initialize_tech_market(db_session, game.id)
+
+    # Research advanced_mining first (prerequisite for nanorobots)
+    await apply_research(player.id, "advanced_mining", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "nanorobots", 1, db_session, game_id=game.id)
+
+    owned = await get_player_tech_ids(player.id, db_session)
+    assert "nanorobots" in owned
+
+    tech = get_technology("nanorobots")
+    special_effects = [e for e in tech.effects if e.effect_type == "special"]
+    assert len(special_effects) == 1
+    assert special_effects[0].params["special"] == "build_anywhere"
+
+
+async def test_research_phase_discount_does_not_bleed_into_next_category(db_session: AsyncSession):
+    """Owning N military techs does not reduce cost of a grid tech."""
+    game, player, resources = await _make_game_and_player(db_session, science=50)
+    await initialize_tech_market(db_session, game.id)
+
+    # Research several military techs
+    await apply_research(player.id, "improved_hull", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "ion_cannon", 1, db_session, game_id=game.id)
+    await apply_research(player.id, "gauss_shield", 1, db_session, game_id=game.id)
+
+    mil_count = await count_techs_in_category(player.id, TechCategory.military, db_session)
+    assert mil_count == 3
+
+    # nuclear_drive (grid, base=2) should not be discounted by military count
+    tech = get_technology("nuclear_drive")
+    grid_count = await count_techs_in_category(player.id, TechCategory.grid, db_session)
+    effective = calculate_effective_cost(tech, grid_count)
+    # 0 grid techs owned → effective = max(1, 2-0) = 2 (no cross-category bleed)
+    assert effective == 2
+
+    science_before = resources.science
+    await db_session.refresh(resources)
+    science_before = resources.science
+    await apply_research(player.id, "nuclear_drive", 1, db_session, game_id=game.id)
+    await db_session.refresh(resources)
+    assert resources.science == science_before - 2
