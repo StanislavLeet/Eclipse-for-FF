@@ -400,13 +400,14 @@ class TestActionTokenState:
         await db_session.refresh(p0)
         assert p0.action_token_state == ActionTokenState.action
 
-    async def test_token_becomes_passed_after_pass(self, db_session: AsyncSession):
+    async def test_token_becomes_reaction_after_pass(self, db_session: AsyncSession):
+        """Passing flips the token to the reaction side (not directly to passed)."""
         game, players = await _create_game_and_players(db_session, player_count=2)
         p0 = players[0]
 
         await submit_action(db_session, game, p0, ActionType.pass_action)
         await db_session.refresh(p0)
-        assert p0.action_token_state == ActionTokenState.passed
+        assert p0.action_token_state == ActionTokenState.reaction
         assert p0.has_passed is True
 
 
@@ -586,14 +587,15 @@ class TestGetTurnState:
         for p_state in state["players"]:
             assert p_state["action_token_state"] == "action"
 
-    async def test_passed_state_reflected_after_pass(self, db_session: AsyncSession):
+    async def test_reaction_state_reflected_after_pass(self, db_session: AsyncSession):
+        """Token state shows 'reaction' (not 'passed') after a player passes."""
         game, players = await _create_game_and_players(db_session, player_count=2)
         await submit_action(db_session, game, players[0], ActionType.pass_action)
 
         await db_session.refresh(players[0])
         state = await get_turn_state(db_session, game.id)
         p0_state = next(s for s in state["players"] if s["player_id"] == players[0].id)
-        assert p0_state["action_token_state"] == "passed"
+        assert p0_state["action_token_state"] == "reaction"
         assert p0_state["has_passed"] is True
 
 
@@ -784,9 +786,181 @@ class TestActionDispatchPayloadErrors:
         with pytest.raises(ValueError, match="INFLUENCE action requires"):
             await submit_action(db_session, game, players[0], ActionType.influence, None)
 
-    async def test_colonize_missing_payload_raises(self, db_session: AsyncSession):
-        """COLONIZE without payload raises ValueError."""
+    async def test_colonize_primary_action_rejected(self, db_session: AsyncSession):
+        """colonize is not a standalone primary action; submitting it raises ValueError."""
         game, players = await _create_game_and_players(db_session, player_count=2)
 
-        with pytest.raises(ValueError, match="COLONIZE action requires"):
+        with pytest.raises(ValueError, match="colonize is not a standalone primary action"):
             await submit_action(db_session, game, players[0], ActionType.colonize, None)
+
+
+# ---------------------------------------------------------------------------
+# Canonical action set verification
+# ---------------------------------------------------------------------------
+
+
+class TestCanonicalActionSet:
+    def test_six_costed_actions(self):
+        """COSTED_ACTION_TYPES must contain exactly the six canonical primary actions."""
+        expected = {
+            ActionType.explore,
+            ActionType.influence,
+            ActionType.build,
+            ActionType.research,
+            ActionType.move,
+            ActionType.upgrade,
+        }
+        assert COSTED_ACTION_TYPES == expected
+
+    def test_colonize_not_in_costed_actions(self):
+        """colonize is NOT a costed primary action."""
+        assert ActionType.colonize not in COSTED_ACTION_TYPES
+
+    def test_pass_not_in_costed_actions(self):
+        """pass is never costed."""
+        assert ActionType.pass_action not in COSTED_ACTION_TYPES
+
+    def test_costed_action_count(self):
+        """Exactly six actions in COSTED_ACTION_TYPES."""
+        assert len(COSTED_ACTION_TYPES) == 6
+
+    def test_colonize_cost_is_zero(self):
+        """get_action_cost for colonize returns 0 (it has no cost track)."""
+        player = Player(action_counts={})
+        assert get_action_cost(player, ActionType.colonize) == 0
+
+
+# ---------------------------------------------------------------------------
+# Pass-to-reaction token transition
+# ---------------------------------------------------------------------------
+
+
+class TestPassToReaction:
+    async def test_pass_sets_reaction_state(self, db_session: AsyncSession):
+        """Passing sets action_token_state = reaction (not passed)."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+        p0 = players[0]
+
+        await submit_action(db_session, game, p0, ActionType.pass_action)
+        await db_session.refresh(p0)
+
+        assert p0.action_token_state == ActionTokenState.reaction
+        assert p0.has_passed is True
+
+    async def test_reaction_player_blocked_from_primary_actions(self, db_session: AsyncSession):
+        """A player in reaction state cannot submit a primary action."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        # Manually put player 0 into reaction state without going through submit_action
+        players[0].has_passed = False  # bypass has_passed check
+        players[0].action_token_state = ActionTokenState.reaction
+        players[0].is_active_turn = True
+        await db_session.commit()
+
+        with pytest.raises(ValueError, match="already passed"):
+            validate_action(game, players[0], ActionType.upgrade)
+
+    def test_validate_action_reaction_state_raises(self):
+        """validate_action blocks primary actions when token is in reaction state."""
+        game = Game(
+            name="g", status=GameStatus.active,
+            current_phase=GamePhase.action, current_round=1,
+        )
+        player = Player(
+            is_active_turn=True, has_passed=False,
+            action_token_state=ActionTokenState.reaction,
+        )
+        with pytest.raises(ValueError, match="already passed"):
+            validate_action(game, player, ActionType.explore)
+
+    async def test_all_reactions_complete_transitions_combat(self, db_session: AsyncSession):
+        """Round transition happens when all players have has_passed=True (reaction state)."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        # Both players pass (go to reaction state)
+        await submit_action(db_session, game, players[0], ActionType.pass_action)
+        await db_session.refresh(game)
+        assert game.current_phase == GamePhase.action  # still action until all pass
+
+        await db_session.refresh(players[1])
+        await submit_action(db_session, game, players[1], ActionType.pass_action)
+        await db_session.refresh(game)
+        assert game.current_phase == GamePhase.combat
+
+
+# ---------------------------------------------------------------------------
+# First-player transfer
+# ---------------------------------------------------------------------------
+
+
+class TestFirstPlayerTransfer:
+    async def test_first_passer_leads_next_round(self, db_session: AsyncSession):
+        """The player who passes first becomes first player (turn_order=0) next round."""
+        game, players = await _create_game_and_players(db_session, player_count=2)
+
+        # players[0] has turn_order=0 (first player), players[1] has turn_order=1
+        # Sequence: p0 upgrades, p1 passes, p0 passes
+        # → p1 passed first → p1 should lead next round
+
+        # p0 upgrades (turn moves to p1)
+        await submit_action(db_session, game, players[0], ActionType.upgrade, {
+            "ship_type": "interceptor",
+            "slots": ["nuclear_source", "electron_cannon", "electron_drive", None],
+        })
+        # p1 passes first (sequence_in_round=1)
+        await db_session.refresh(players[1])
+        await submit_action(db_session, game, players[1], ActionType.pass_action)
+        # p0 passes (sequence_in_round=2)
+        await db_session.refresh(players[0])
+        await submit_action(db_session, game, players[0], ActionType.pass_action)
+        await db_session.refresh(game)
+
+        # Now in combat phase; advance to upkeep, then to next action round
+        game.current_phase = GamePhase.combat
+        await db_session.commit()
+        await db_session.refresh(game)
+        await advance_phase(db_session, game)  # combat → upkeep
+        await db_session.refresh(game)
+        await advance_phase(db_session, game)  # upkeep → round 2 action
+        await db_session.refresh(game)
+
+        assert game.current_round == 2
+        assert game.current_phase == GamePhase.action
+
+        for p in players:
+            await db_session.refresh(p)
+
+        # p1 passed first → p1 should now be turn_order=0
+        p1 = players[1]
+        assert p1.turn_order == 0
+        assert p1.is_active_turn is True
+
+    async def test_only_one_player_active_after_first_player_transfer(self, db_session: AsyncSession):
+        """Exactly one player is active at the start of each round."""
+        game, players = await _create_game_and_players(db_session, player_count=3)
+
+        # All three pass (p0 first, p1 second, p2 third)
+        await submit_action(db_session, game, players[0], ActionType.pass_action)
+        await db_session.refresh(players[1])
+        await submit_action(db_session, game, players[1], ActionType.pass_action)
+        await db_session.refresh(players[2])
+        await submit_action(db_session, game, players[2], ActionType.pass_action)
+        await db_session.refresh(game)
+
+        game.current_phase = GamePhase.combat
+        await db_session.commit()
+        await db_session.refresh(game)
+        await advance_phase(db_session, game)  # → upkeep
+        await db_session.refresh(game)
+        await advance_phase(db_session, game)  # → round 2
+        await db_session.refresh(game)
+
+        for p in players:
+            await db_session.refresh(p)
+
+        active_count = sum(1 for p in players if p.is_active_turn)
+        assert active_count == 1
+        # p0 passed first → p0 should still be turn_order=0 and active
+        p0 = players[0]
+        assert p0.turn_order == 0
+        assert p0.is_active_turn is True

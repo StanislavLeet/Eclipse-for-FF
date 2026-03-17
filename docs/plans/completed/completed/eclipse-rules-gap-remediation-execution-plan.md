@@ -98,15 +98,15 @@ remove legacy runtime paths, and finish the codebase as a single canonical rules
 - Modify: `app/routers/turns.py`
 - Modify: `tests/rules/test_turn_engine.py`
 
-- [ ] Reduce the primary action set to the canonical actions: Explore, Influence, Build, Research, Move, Upgrade, and Pass
-- [ ] Remove `colonize` from the primary action enum, cost track, and API contract for action economy
-- [ ] Move colonization consequences back into the correct exploration / influence / colony-resolution flows instead of treating colonization as a standalone action economy branch
-- [ ] Implement actual pass-to-reaction token behavior instead of leaving reaction state as a reserved placeholder
-- [ ] Reconfirm round transition logic so the Action phase ends only when all players have passed and all required reaction handling is complete
-- [ ] Reconfirm first-pass handling, first-player transfer, and any rule-driven round-state effects tied to passing
-- [ ] Keep a detailed action history capable of replaying cost escalation and token-side transitions
-- [ ] Write tests: canonical action set, no primary `colonize`, pass-to-reaction transition, action-phase termination, out-of-phase rejection, action-cost escalation
-- [ ] Run test suite - must pass before task 5
+- [x] Reduce the primary action set to the canonical actions: Explore, Influence, Build, Research, Move, Upgrade, and Pass
+- [x] Remove `colonize` from the primary action enum, cost track, and API contract for action economy
+- [x] Move colonization consequences back into the correct exploration / influence / colony-resolution flows instead of treating colonization as a standalone action economy branch
+- [x] Implement actual pass-to-reaction token behavior instead of leaving reaction state as a reserved placeholder
+- [x] Reconfirm round transition logic so the Action phase ends only when all players have passed and all required reaction handling is complete
+- [x] Reconfirm first-pass handling, first-player transfer, and any rule-driven round-state effects tied to passing
+- [x] Keep a detailed action history capable of replaying cost escalation and token-side transitions
+- [x] Write tests: canonical action set, no primary `colonize`, pass-to-reaction transition, action-phase termination, out-of-phase rejection, action-cost escalation
+- [x] Run test suite - must pass before task 5
 
 ### Task 5: Rebuild Economy and Upkeep Around the Canonical Player Board Model
 

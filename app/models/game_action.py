@@ -15,6 +15,10 @@ class ActionType(str, enum.Enum):
     research = "research"
     move = "move"
     upgrade = "upgrade"
+    # colonize is NOT a standalone primary action.  Colony ship consumption is
+    # triggered via the influence or explore action payload (planet_slot +
+    # use_colony_ship flag).  This value is kept in the enum for action-history
+    # records only; submitting it as a primary action raises ValueError.
     colonize = "colonize"
     place_orbital = "place_orbital"
     place_monolith = "place_monolith"
@@ -22,9 +26,9 @@ class ActionType(str, enum.Enum):
     pass_action = "pass"
 
 
-# The primary action types that have cost tracks (Pass and free sub-actions are excluded).
-# place_orbital, place_monolith, and withdraw_influence are sub-actions performed as
-# part of other actions; they carry no independent escalating disc cost.
+# The six canonical primary action types that have escalating influence-disc
+# cost tracks.  Pass and sub-actions (colonize, place_orbital, place_monolith,
+# withdraw_influence) are excluded from cost tracking.
 COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.explore,
     ActionType.influence,
@@ -32,7 +36,6 @@ COSTED_ACTION_TYPES: frozenset[ActionType] = frozenset({
     ActionType.research,
     ActionType.move,
     ActionType.upgrade,
-    ActionType.colonize,
 })
 
 

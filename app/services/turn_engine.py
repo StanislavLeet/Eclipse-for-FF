@@ -5,21 +5,36 @@ Implements the rules-accurate three-phase round structure:
   Combat phase  – all sector battles resolved (engine or host-triggered)
   Upkeep phase  – income, influence costs, colony ship refresh
 
+Canonical primary action set
+-----------------------------
+The six canonical primary actions with escalating disc-cost tracks are:
+  Explore, Influence, Build, Research, Move, Upgrade
+Pass is a special action that always costs 0 discs.
+Colonize is NOT a standalone primary action.  Colony ship consumption happens
+as a sub-action within the Influence or Explore payload.
+
 Action cost tracks
 ------------------
-Each of the six primary action types (Explore, Influence, Build, Research,
-Move, Upgrade) has an independent escalating cost track per player per round.
-The first activation of a given type costs 1 influence disc, the second costs
-2, the third costs 3, and so on.  Pass always costs 0 discs.
+Each of the six primary action types has an independent escalating cost track
+per player per round.  The first activation costs 1 influence disc, the second
+costs 2, the third costs 3, and so on.  Pass always costs 0 discs.
 
 Action token state
 ------------------
 Each player's action_token_state mirrors the physical token on the player board:
   action   – player may take an action (default at round start)
-  passed   – player has passed; their token flips to the passed side
+  reaction – player has passed and their token is on the reaction side;
+             they can still respond to certain events (diplomacy/tech) but
+             cannot take primary actions
+  passed   – legacy alias; internally the engine now uses reaction to
+             represent a player who has passed
 
-The reaction side (for certain diplomatic/technology effects) is tracked as
-  reaction – reserved for future implementation (diplomacy/tech effects)
+First-player transfer
+---------------------
+The player who passes first in a round receives the first-player marker and
+leads the next round.  This is tracked via the GameAction history: on the
+upkeep-to-action transition, the engine queries for the first pass_action of
+the completed round and rotates turn_order values accordingly.
 """
 
 import logging
@@ -208,7 +223,7 @@ def validate_action(
         raise ValueError("It is not your turn")
     if player.has_passed:
         raise ValueError("You have already passed this round")
-    if player.action_token_state == ActionTokenState.passed:
+    if player.action_token_state in (ActionTokenState.passed, ActionTokenState.reaction):
         raise ValueError("You have already passed this round")
 
 
@@ -314,15 +329,10 @@ async def submit_action(
         )
 
     elif action_type == ActionType.colonize:
-        if not payload or "hex_tile_id" not in payload or "planet_slot" not in payload:
-            raise ValueError("COLONIZE action requires 'hex_tile_id' and 'planet_slot' in payload")
-        from app.services.colony_service import execute_colonize
-        await execute_colonize(
-            db=db,
-            game_id=game.id,
-            player_id=locked_player.id,
-            hex_tile_id=payload["hex_tile_id"],
-            planet_slot=payload["planet_slot"],
+        raise ValueError(
+            "colonize is not a standalone primary action.  Colony ship "
+            "consumption is triggered via the influence action with "
+            "'planet_slot' and 'use_colony_ship': true in the payload."
         )
 
     elif action_type == ActionType.place_orbital:
@@ -378,7 +388,10 @@ async def submit_action(
 
     if action_type == ActionType.pass_action:
         locked_player.has_passed = True
-        locked_player.action_token_state = ActionTokenState.passed
+        # Token flips to the reaction side: player has passed primary actions
+        # but is still available for reaction-triggering events (diplomacy,
+        # technology effects).  has_passed = True prevents further primary actions.
+        locked_player.action_token_state = ActionTokenState.reaction
     else:
         locked_player.action_token_state = ActionTokenState.action
 
@@ -450,6 +463,21 @@ async def _transition_phase(
         # Apply upkeep (income, influence costs, bankruptcy) for all players
         await apply_upkeep_for_game([p.id for p in players], db)
 
+        # First-player transfer: the player who passed first in the completed
+        # round leads the next round (rules-accurate first-player marker rule).
+        completed_round = game.current_round
+        first_pass_result = await db.execute(
+            select(GameAction)
+            .where(
+                GameAction.game_id == game.id,
+                GameAction.round_number == completed_round,
+                GameAction.action_type == ActionType.pass_action,
+            )
+            .order_by(GameAction.sequence_in_round)
+            .limit(1)
+        )
+        first_pass_action = first_pass_result.scalar_one_or_none()
+
         # Start a new round
         game.current_round += 1
 
@@ -470,11 +498,28 @@ async def _transition_phase(
         # Reset action cost tracks for the new round
         _reset_action_counts(players)
 
-        # First player becomes active
-        first_player = min(
-            players, key=lambda p: p.turn_order if p.turn_order is not None else 0
-        )
-        first_player.is_active_turn = True
+        # Determine the new first player (first-player transfer rule).
+        # If we found a valid first-passer from the completed round, rotate
+        # turn_order values so that player leads the next round.
+        new_first_player = None
+        if first_pass_action is not None:
+            new_first_player = next(
+                (p for p in players if p.id == first_pass_action.player_id), None
+            )
+
+        if new_first_player is not None:
+            old_first_order = new_first_player.turn_order or 0
+            n = len(players)
+            # Rotate: subtract the first-passer's old order (mod n) so they get 0
+            for p in players:
+                p.turn_order = ((p.turn_order or 0) - old_first_order) % n
+            new_first_player.is_active_turn = True
+        else:
+            # Fallback (e.g. first round or no pass recorded): use lowest turn_order
+            first_player = min(
+                players, key=lambda p: p.turn_order if p.turn_order is not None else 0
+            )
+            first_player.is_active_turn = True
 
 
 async def advance_phase(db: AsyncSession, game: Game) -> Game:

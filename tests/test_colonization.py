@@ -767,47 +767,27 @@ async def _setup_two_player_game(client):
     return [t0, t1], game_id
 
 
-async def test_api_colonize_action_rejected_without_colony_ship(db_client, db_session):
-    """COLONIZE via API with no colony ship tokens should return 400."""
+async def test_api_colonize_primary_action_rejected(db_client, db_session):
+    """colonize is not a standalone primary action — the API must return 400."""
     tokens, game_id = await _setup_two_player_game(db_client)
 
-    # Find the active player
+    # Find the active player to use their auth token
     from app.models.player import Player
 
     player_result = await db_session.execute(
         select(Player).where(Player.game_id == game_id, Player.is_active_turn == True)  # noqa: E712
     )
     active_player = player_result.scalar_one()
-
-    # Zero out the player's colony ship token supply so the next colonize fails
-    res_result = await db_session.execute(
-        select(PlayerResources).where(PlayerResources.player_id == active_player.id)
-    )
-    resources = res_result.scalar_one()
-    resources.colony_ships = 0
-    await db_session.commit()
-
-    # Find the active player's token (first player is turn_order=0)
     token = tokens[0] if active_player.turn_order == 0 else tokens[1]
-
-    # Get the active player's homeworld hex
-    hw_result = await db_session.execute(
-        select(HexTile).where(
-            HexTile.game_id == game_id,
-            HexTile.owner_player_id == active_player.id,
-            HexTile.tile_type.in_([TileType.homeworld, TileType.starting_sector]),
-        )
-    )
-    homeworld = hw_result.scalars().first()
-    assert homeworld is not None
 
     resp = await db_client.post(
         f"/games/{game_id}/action",
         json={
             "action_type": "colonize",
-            "payload": {"hex_tile_id": homeworld.id, "planet_slot": 0},
+            "payload": {"hex_tile_id": 1, "planet_slot": 0},
         },
         headers={"Authorization": f"Bearer {token}"},
     )
-    # Should fail because colony_ships supply is 0
+    # colonize is not a valid primary action; engine raises ValueError → 400
     assert resp.status_code == 400
+    assert "colonize is not a standalone primary action" in resp.json()["detail"]
