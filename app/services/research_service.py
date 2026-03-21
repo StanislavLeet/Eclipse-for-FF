@@ -301,7 +301,7 @@ async def grant_technology(
 ) -> PlayerTechnology:
     """Grant a technology to a player without spending science.
 
-    Used for discovery tiles and species special abilities.
+    Used for discovery tiles and faction starting technologies.
     Validates the tech exists and the player doesn't already own it.
     Does NOT check the market — ancient/discovery techs bypass the market.
     """

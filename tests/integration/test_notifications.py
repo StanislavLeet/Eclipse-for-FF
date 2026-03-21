@@ -233,6 +233,8 @@ class TestNotifyGameStarted:
         user = await _make_user(db_session, "startsp@example.com", "startspuser")
         game = await _make_game(db_session, host_user_id=user.id)
         player = await _make_player(db_session, game.id, user.id)
+        player.faction_id = "human"
+        await db_session.flush()
 
         with patch(
             "app.services.notification_service.send_email",

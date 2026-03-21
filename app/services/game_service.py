@@ -168,7 +168,7 @@ async def start_game(db: AsyncSession, game: Game, user: User) -> Game:
     # Initialize turn state (set active player, phase)
     await initialize_turn_state(db, game)
 
-    # Allocate starting resources per species
+    # Allocate starting resources per faction
     for player in players:
         await create_player_resources(player, db)
 

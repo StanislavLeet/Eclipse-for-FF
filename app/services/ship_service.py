@@ -309,6 +309,8 @@ async def place_starting_ships(player: Player, game_id: int, db: AsyncSession) -
     starting_ships = faction_data.starting_ships
 
     homeworld_hex_id = await find_player_homeworld(player.id, game_id, db)
+    if homeworld_hex_id is None:
+        raise ValueError(f"No homeworld found for player {player.id} — cannot place starting ships")
 
     for ship_type_str, count in starting_ships.items():
         try:

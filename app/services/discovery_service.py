@@ -28,6 +28,8 @@ from __future__ import annotations
 import random
 from typing import Any
 
+import logging
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +39,8 @@ from app.models.discovery_tile import DiscoveryTile
 from app.models.player_resources import PlayerResources
 from app.models.reputation_tile import GameReputationTile
 from app.models.ship import Ship
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +274,11 @@ async def get_unresolved_discovery_tiles(
         try:
             template = get_discovery_tile(tile.discovery_template_id)
         except KeyError:
+            logger.warning(
+                "Unknown discovery_template_id %r on tile %d — skipping unresolved tile",
+                tile.discovery_template_id,
+                tile.id,
+            )
             continue
         output.append({
             "id": tile.id,

@@ -382,10 +382,15 @@ async def determine_winner(
     if len(contenders) == 1:
         return contenders[0]
 
-    # Tiebreaker: most money
-    best_money = 0
+    # Tiebreaker: most money — initialise from first contender so 0-money players
+    # can still win the tiebreak when all contenders have the same low balance.
+    first_res = await db.execute(
+        select(PlayerResources).where(PlayerResources.player_id == contenders[0].id)
+    )
+    first_resources = first_res.scalar_one_or_none()
+    best_money = first_resources.money if first_resources else 0
     winner = contenders[0]
-    for player in contenders:
+    for player in contenders[1:]:
         res_result = await db.execute(
             select(PlayerResources).where(PlayerResources.player_id == player.id)
         )

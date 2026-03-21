@@ -179,7 +179,7 @@ async def generate_map(
     Args:
         db: AsyncSession for database writes.
         game_id: ID of the game to generate the map for.
-        players: List of Player objects (must have faction_id or species set).
+        players: List of Player objects (must have faction_id set).
         rules_modules: List of optional module IDs enabled for this game
             (e.g., ["hyperlanes", "hyperportals"]).  Pass None or [] for base game.
 
