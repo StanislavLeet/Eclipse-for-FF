@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.enums import GameStatus
 from app.models.game import Game
 from app.models.hex_tile import HexTile, TileType
+from app.models.planet_population import PlanetPopulation
 from app.models.player import Player
 from app.models.player_resources import PlayerResources
 from app.models.ship import Ship
@@ -201,6 +202,39 @@ async def _get_resources(db: AsyncSession, player_id: int) -> PlayerResources:
         select(PlayerResources).where(PlayerResources.player_id == player_id)
     )
     return result.scalar_one()
+
+
+async def _make_owned_hex_with_planet(
+    db: AsyncSession,
+    game_id: int,
+    owner_player_id: int,
+    planet_type: str = "money",
+    *,
+    q: int = 2,
+    r: int = 0,
+) -> HexTile:
+    """Create an explored, owned hex with one planet of the given type."""
+    tile = HexTile(
+        game_id=game_id,
+        q=q,
+        r=r,
+        tile_type=TileType.inner,
+        is_explored=True,
+        owner_player_id=owner_player_id,
+    )
+    db.add(tile)
+    await db.flush()
+
+    system = System(
+        hex_tile_id=tile.id,
+        name="Colony Test System",
+        planets=[{"type": planet_type, "advanced": False}],
+        wormholes=[EAST, WEST],
+        ancient_ships_count=0,
+    )
+    db.add(system)
+    await db.flush()
+    return tile
 
 
 # ---------------------------------------------------------------------------
@@ -558,6 +592,56 @@ class TestInfluenceAction:
 
         with pytest.raises(ValueError):
             await execute_influence(db_session, game.id, player.id, hex_tile.id)
+
+    async def test_influence_with_planet_slot_consumes_colony_ship(
+        self, db_session: AsyncSession
+    ):
+        """INFLUENCE with planet_slot places a cube and consumes a colony ship."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+        resources = await _get_resources(db_session, player.id)
+        resources.population_cubes = {"money": 5, "science": 5, "materials": 5}
+        await db_session.flush()
+
+        hex_tile = await _make_owned_hex_with_planet(
+            db_session, game.id, player.id, planet_type="money"
+        )
+
+        ships_before = (await _get_resources(db_session, player.id)).colony_ships
+
+        result = await execute_influence(
+            db_session, game.id, player.id, hex_tile.id, planet_slot=0
+        )
+
+        assert result["colony_ship_consumed"] is True
+        ships_after = (await _get_resources(db_session, player.id)).colony_ships
+        assert ships_after == ships_before - 1
+
+        pop_result = await db_session.execute(
+            select(PlanetPopulation).where(PlanetPopulation.hex_tile_id == hex_tile.id)
+        )
+        assert pop_result.scalar_one_or_none() is not None
+
+    async def test_influence_with_planet_slot_fails_without_colony_ship(
+        self, db_session: AsyncSession
+    ):
+        """INFLUENCE with planet_slot raises when no colony ships remain."""
+        game = await _make_game(db_session)
+        player = await _make_player(db_session, game.id)
+
+        resources = await _get_resources(db_session, player.id)
+        resources.colony_ships = 0
+        resources.population_cubes = {"money": 5, "science": 5, "materials": 5}
+        await db_session.flush()
+
+        hex_tile = await _make_owned_hex_with_planet(
+            db_session, game.id, player.id, planet_type="money"
+        )
+
+        with pytest.raises(ValueError, match="colony ship"):
+            await execute_influence(
+                db_session, game.id, player.id, hex_tile.id, planet_slot=0
+            )
 
 
 # ---------------------------------------------------------------------------

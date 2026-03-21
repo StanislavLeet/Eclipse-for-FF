@@ -272,9 +272,8 @@ async def execute_influence(
     Two modes:
     1. Claim mode (planet_slot is None): claim an explored, unowned hex.
        The player must have at least one ship on the target hex.
-    2. Population growth mode (planet_slot is not None): place a population
-       cube on an already-owned hex without a colony ship.  This represents
-       growing the colony via administrative influence.
+    2. Colonize mode (planet_slot is not None): place a population cube on
+       an already-owned hex by spending a colony ship (Planta faction exempt).
 
     The influence disc for the action tile is already consumed by the turn
     engine before this function is called.
@@ -291,10 +290,10 @@ async def execute_influence(
     if not hex_tile.is_explored:
         raise ValueError(f"Hex {hex_tile_id} has not been explored yet")
 
-    # Population growth mode: place a cube on an owned hex
+    # Colonize mode: place a cube on an owned hex, consuming a colony ship
     if planet_slot is not None:
-        from app.services.colony_service import execute_population_growth
-        return await execute_population_growth(
+        from app.services.colony_service import execute_colonize
+        return await execute_colonize(
             db=db,
             game_id=game_id,
             player_id=player_id,

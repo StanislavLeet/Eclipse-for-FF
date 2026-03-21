@@ -330,9 +330,9 @@ async def submit_action(
 
     elif action_type == ActionType.colonize:
         raise ValueError(
-            "colonize is not a standalone primary action.  Colony ship "
-            "consumption is triggered via the influence action with "
-            "'planet_slot' and 'use_colony_ship': true in the payload."
+            "colonize is not a standalone primary action.  To place a "
+            "population cube, use the influence action with 'hex_tile_id' "
+            "and 'planet_slot' in the payload (colony ship is consumed)."
         )
 
     elif action_type == ActionType.place_orbital:
