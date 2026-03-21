@@ -1,6 +1,7 @@
 import os
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -32,12 +33,28 @@ app.include_router(ships.router)
 app.include_router(combat.router)
 app.include_router(diplomacy.router)
 
+class NoCacheStaticFiles(StaticFiles):
+    """Static file handler that disables browser caching for the frontend shell/assets."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        return response
+
+
 # Serve frontend static files if the directory exists
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
 if os.path.isdir(frontend_dir):
-    app.mount("/static", StaticFiles(directory=frontend_dir), name="static")
+    app.mount("/static", NoCacheStaticFiles(directory=frontend_dir), name="static")
 
 
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/", include_in_schema=False)
+async def frontend_index():
+    return RedirectResponse(url="/static/index.html", status_code=307)

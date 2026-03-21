@@ -75,9 +75,9 @@ const EclipseAPI = (() => {
     }
 
     async function selectSpecies(gameId, species) {
-        return request(`/games/${gameId}/select-species`, {
+        return request(`/games/${gameId}/select-faction`, {
             method: 'POST',
-            body: JSON.stringify({ species }),
+            body: JSON.stringify({ faction_id: species }),
         });
     }
 

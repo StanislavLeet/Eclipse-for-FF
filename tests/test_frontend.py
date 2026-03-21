@@ -70,6 +70,12 @@ class TestFrontendFiles:
         content = open(path).read()
         assert 'id="side-panel"' in content
 
+    def test_index_html_disables_caching_for_assets(self):
+        path = os.path.join(FRONTEND_DIR, "index.html")
+        content = open(path).read()
+        assert 'http-equiv="Cache-Control"' in content
+        assert '?v=frontend-factions-20260321' in content
+
 
 # ---------------------------------------------------------------------------
 # API JS structure checks
@@ -117,6 +123,12 @@ class TestApiJsStructure:
     def test_module_exports_for_node(self):
         source = self._load_source()
         assert "module.exports" in source
+
+    def test_species_selection_uses_select_faction_endpoint(self):
+        source = self._load_source()
+        assert "/select-faction" in source
+        assert "faction_id" in source
+
 
 
 # ---------------------------------------------------------------------------
@@ -682,6 +694,12 @@ class TestHtmlTask17Structure:
     def test_has_confirm_species_button(self):
         assert 'id="confirm-species"' in self._load_source()
 
+    def test_species_modal_uses_faction_copy(self):
+        source = self._load_source()
+        assert "Select Your Faction" in source
+        assert "Confirm Faction" in source
+
+
     def test_has_board_controls(self):
         assert 'id="board-controls"' in self._load_source()
 
@@ -724,6 +742,14 @@ class TestMainJsTask17Structure:
     def test_has_random_species_option(self):
         assert "id: 'random'" in self._load_source()
 
+    def test_uses_available_factions_endpoint(self):
+        source = self._load_source()
+        assert "/available-factions" in source
+        assert "/select-faction" in source
+
+    def test_pick_faction_button_label_present(self):
+        assert "Pick Faction" in self._load_source()
+
     def test_has_start_game(self):
         assert "startGame" in self._load_source()
 
@@ -752,3 +778,20 @@ class TestMainJsTask17Structure:
     def test_calls_actions_validate_create_game(self):
         source = self._load_source()
         assert "validateCreateGame" in source
+
+
+class TestAppMainFrontendServing:
+    """Verify the app serves the frontend entrypoint and no-cache static files."""
+
+    def _load_source(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", "app", "main.py")) as f:
+            return f.read()
+
+    def test_root_redirects_to_static_index(self):
+        source = self._load_source()
+        assert 'RedirectResponse(url="/static/index.html"' in source
+
+    def test_static_files_use_no_cache_handler(self):
+        source = self._load_source()
+        assert 'class NoCacheStaticFiles(StaticFiles)' in source
+        assert 'app.mount("/static", NoCacheStaticFiles' in source
