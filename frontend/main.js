@@ -253,7 +253,7 @@ function buildGameCard(game) {
     const actionsEl = card.querySelector('.game-card-actions');
 
     if (gameStatus === 'lobby') {
-        // Select species button (if player is already in the game)
+        // Select faction button (if player is already in the game)
         const myPlayer = (game.players || []).find(function (p) {
             return state.currentUser && Number(p.user_id) === Number(state.currentUser.id);
         });
@@ -263,9 +263,9 @@ function buildGameCard(game) {
             joinBtn.addEventListener('click', function () { joinGame(game.id); });
             actionsEl.appendChild(joinBtn);
         }
-        if (myPlayer && !myPlayer.species) {
+        if (myPlayer && !myPlayer.faction_id) {
             const speciesBtn = document.createElement('button');
-            speciesBtn.textContent = 'Pick Species';
+            speciesBtn.textContent = 'Pick Faction';
             speciesBtn.className = 'btn-secondary';
             speciesBtn.addEventListener('click', function () { openSpeciesPicker(game.id); });
             actionsEl.appendChild(speciesBtn);
@@ -363,19 +363,10 @@ document.getElementById('create-game-form')?.addEventListener('submit', async fu
 });
 
 // ---------------------------------------------------------------------------
-// Lobby: species picker
+// Lobby: faction picker
 // ---------------------------------------------------------------------------
 const SPECIES_LIST = [
-    { id: 'human', name: 'Human', desc: 'Balanced all-rounder with strong economy.' },
-    { id: 'random', name: 'Random', desc: 'Let fate decide: assigns one random species at selection time.' },
-    { id: 'eridani_empire', name: 'Eridani Empire', desc: 'Rich starting resources, fewer influence discs.' },
-    { id: 'hydran_progress', name: 'Hydran Progress', desc: 'Bonus science income for fast research.' },
-    { id: 'planta', name: 'Planta', desc: 'Unique hex shape and plant-like growth.' },
-    { id: 'descendants_of_draco', name: 'Descendants of Draco', desc: 'Powerful ancient-tech starting ships.' },
-    { id: 'mechanema', name: 'Mechanema', desc: 'Cheap upgrades and advanced ship builds.' },
-    { id: 'orion_hegemony', name: 'Orion Hegemony', desc: 'Strong military with orbital capacity.' },
-    { id: 'exiles', name: 'Exiles', desc: 'Mobile homeworld, starting on a starbase.' },
-    { id: 'terran_directorate', name: 'Terran Directorate', desc: 'Economic powerhouse with trade bonuses.' },
+    { id: 'random', name: 'Random', desc: 'Let fate decide: assigns one random faction at selection time.' },
 ];
 
 let _speciesTargetGameId = null;
@@ -391,13 +382,11 @@ function setSelectedSpecies(speciesId) {
     if (confirmBtn) confirmBtn.disabled = !_selectedSpeciesId;
 }
 
-function openSpeciesPicker(gameId) {
-    _speciesTargetGameId = gameId;
-    setSelectedSpecies(null);
+function renderSpeciesPickerOptions(options) {
     const listEl = document.getElementById('species-list');
     if (!listEl) return;
 
-    listEl.innerHTML = SPECIES_LIST.map(function (sp) {
+    listEl.innerHTML = options.map(function (sp) {
         return '<button type="button" class="species-card" data-species="' + sp.id + '">' +
             '<div class="species-card-name">' + escapeHtml(sp.name) + '</div>' +
             '<div class="species-card-desc">' + escapeHtml(sp.desc) + '</div>' +
@@ -409,23 +398,43 @@ function openSpeciesPicker(gameId) {
             setSelectedSpecies(card.dataset.species);
         });
     });
+}
 
-    document.getElementById('species-modal')?.classList.remove('hidden');
+async function openSpeciesPicker(gameId) {
+    _speciesTargetGameId = gameId;
+    setSelectedSpecies(null);
+
+    try {
+        const availableFactions = await apiFetch(`/games/${gameId}/available-factions`);
+        const options = availableFactions.map(function (faction) {
+            return {
+                id: faction.faction_id,
+                name: faction.name,
+                desc: faction.faction_ability || 'Faction ability details unavailable.',
+            };
+        });
+        renderSpeciesPickerOptions(SPECIES_LIST.concat(options));
+        document.getElementById('species-modal')?.classList.remove('hidden');
+    } catch (err) {
+        _speciesTargetGameId = null;
+        setSelectedSpecies(null);
+        alert(`Failed to load factions: ${err.message}`);
+    }
 }
 
 async function confirmSpeciesSelection(species) {
     if (!_speciesTargetGameId || !species) return;
     try {
-        await apiFetch(`/games/${_speciesTargetGameId}/select-species`, {
+        await apiFetch(`/games/${_speciesTargetGameId}/select-faction`, {
             method: 'POST',
-            body: JSON.stringify({ species }),
+            body: JSON.stringify({ faction_id: species }),
         });
         document.getElementById('species-modal')?.classList.add('hidden');
         _speciesTargetGameId = null;
         setSelectedSpecies(null);
         await loadLobby();
     } catch (err) {
-        alert(`Failed to select species: ${err.message}`);
+        alert(`Failed to select faction: ${err.message}`);
     }
 }
 

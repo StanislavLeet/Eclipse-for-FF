@@ -118,6 +118,12 @@ class TestApiJsStructure:
         source = self._load_source()
         assert "module.exports" in source
 
+    def test_species_selection_uses_select_faction_endpoint(self):
+        source = self._load_source()
+        assert "/select-faction" in source
+        assert "faction_id" in source
+
+
 
 # ---------------------------------------------------------------------------
 # Hex renderer JS structure checks
@@ -682,6 +688,12 @@ class TestHtmlTask17Structure:
     def test_has_confirm_species_button(self):
         assert 'id="confirm-species"' in self._load_source()
 
+    def test_species_modal_uses_faction_copy(self):
+        source = self._load_source()
+        assert "Select Your Faction" in source
+        assert "Confirm Faction" in source
+
+
     def test_has_board_controls(self):
         assert 'id="board-controls"' in self._load_source()
 
@@ -723,6 +735,14 @@ class TestMainJsTask17Structure:
 
     def test_has_random_species_option(self):
         assert "id: 'random'" in self._load_source()
+
+    def test_uses_available_factions_endpoint(self):
+        source = self._load_source()
+        assert "/available-factions" in source
+        assert "/select-faction" in source
+
+    def test_pick_faction_button_label_present(self):
+        assert "Pick Faction" in self._load_source()
 
     def test_has_start_game(self):
         assert "startGame" in self._load_source()
