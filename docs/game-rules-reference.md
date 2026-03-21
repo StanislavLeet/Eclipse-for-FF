@@ -18,8 +18,8 @@ The phase is stored in `games.current_phase` (enum: `action`, `combat`, `upkeep`
 
 - Players take actions in turn order (round-robin by `players.turn_order`).
 - Each primary action type has an **escalating disc cost**: first use costs 1 influence disc, second costs 2, third costs 3, etc.
-- Action types: `explore`, `influence`, `build`, `research`, `move`, `upgrade`, `colonize`, `pass`.
-- `pass` always costs 0 discs; it flips `action_token_state` to `passed`.
+- Action types: `explore`, `influence`, `build`, `research`, `move`, `upgrade`, `pass`. (`colonize` is a sub-effect of explore/influence, not a standalone primary action.)
+- `pass` always costs 0 discs; it flips `action_token_state` to `reaction` (`ActionTokenState.reaction`) and sets `has_passed = True`.
 - The phase ends when **all** players have passed (`has_passed = True` for everyone).
 - Implementation: `app/services/turn_engine.py`
 
@@ -241,7 +241,7 @@ VP sources applied at end of game (`app/services/victory_service.py`):
 | VP discovery tiles | Each `vp_X` discovery tile is counted |
 | Technology VP effects | e.g. Monolith: +2 VP per Monolith on board |
 | Faction bonus VP | Faction-specific end-game bonus from faction data |
-| Traitor token penalty | −1 VP per traitor token held |
+| Traitor token penalty | 0 VP in the base game (`TRAITOR_VP_PENALTY = 0`); configurable via house rules |
 
 **Not** VP sources:
 - Directly killing enemy ships (reputation tiles replace this)
@@ -264,4 +264,4 @@ Tiebreaker: highest money at game end wins the tie.
 | `app/data/reputation_tiles.py` | Reputation tile VP values |
 | `app/data/setup_rules.py` | Player-count-dependent setup rules |
 | `app/data/diplomacy_rules.py` | Diplomacy mechanic constants |
-| `app/data/species.py` | Legacy species data (used as fallback when faction_id not set) |
+| `app/data/_species_archived.py` | Archived species data (no longer imported; `faction_id` is the sole identity field) |

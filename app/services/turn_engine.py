@@ -484,6 +484,7 @@ async def _transition_phase(
         # End-game trigger: standard Eclipse game ends after round 8
         if game.current_round > 8:
             from app.services.victory_service import finalize_game
+            game.current_phase = None
             await finalize_game(db, game)
             return
 

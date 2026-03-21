@@ -206,17 +206,16 @@ Eclipse: Second Dawn uses a bilateral diplomacy system — no voting or council.
 ## Current Implementation Divergences
 
 The following items describe where the live codebase currently diverges from the canonical
-model above. All divergences are tracked in `docs/rules/rules-gap-analysis.md` with
-responsible task numbers.
+model above. All divergences are tracked in `docs/rules/rules-gap-analysis.md`.
 
-| Canonical Model | Current Implementation | Task |
+| Canonical Model | Current Implementation | Status |
 |---|---|---|
-| `faction_id` only on Player | Both `faction_id` and `species` exist; dual-path in services | 2, 3 |
-| No running VP counter | `vp_count` column still present alongside `score_breakdown` | 11 |
-| Six primary actions (no colonize) | `colonize` in `COSTED_ACTION_TYPES`; not a primary action | 4 |
-| Ancient parts = ship components | `TechCategory.ancient` still in tech enum | 7 |
-| No tradespheres | `tradespheres` column still on `PlayerResources` | 5 |
-| No Council / resolutions | `app/data/resolutions.py` still in source tree (dead code) | 10 |
+| `faction_id` only on Player | `species` field still exists on Player (legacy compat); services use `faction_id` as primary identity | open |
+| No running VP counter | `vp_count` column still present as a legacy alias alongside `score_breakdown` | open |
+| Ancient parts = ship components | `TechCategory.ancient` still in tech enum | open |
+| No tradespheres | `tradespheres` column still on `PlayerResources`; not read by any service | open |
+| Six primary actions (no colonize) | Resolved: `colonize` removed from `COSTED_ACTION_TYPES`; submitting it raises `ValueError` | resolved |
+| No Council / resolutions | Resolved: `app/data/resolutions.py` removed; diplomacy system replaces Council | resolved |
 
 New code must target the **canonical model** described above, not the current divergent
-implementation. The divergences will be removed task by task.
+implementation.

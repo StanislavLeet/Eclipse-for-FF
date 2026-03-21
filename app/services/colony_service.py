@@ -261,7 +261,7 @@ async def execute_colonize(
         "cube_type": population.population_type,
         "planet_type": planet_type,
         "is_advanced": is_advanced,
-        "colony_ship_consumed": True,
+        "colony_ship_consumed": not is_planta,
     }
 
 

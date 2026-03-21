@@ -46,10 +46,11 @@ async def _make_user(db: AsyncSession, username: str = "alice") -> User:
 
 
 async def _make_game(db: AsyncSession, current_round: int = 8) -> Game:
+    host = await _make_user(db, username="host")
     game = Game(
         name="Test",
         status=GameStatus.active,
-        host_user_id=1,
+        host_user_id=host.id,
         max_players=4,
         current_round=current_round,
     )

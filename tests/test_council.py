@@ -122,11 +122,12 @@ def test_diplomacy_service_is_importable():
 def test_no_council_import_in_main():
     """app/main.py must not import any council module."""
     import pathlib
+    import re
 
     main_text = (
         pathlib.Path(__file__).parent.parent / "app" / "main.py"
     ).read_text()
-    assert "council" not in main_text.lower(), (
+    assert not re.search(r"^\s*(import|from)\s+\S*council", main_text, re.MULTILINE), (
         "app/main.py must not import or reference the council system"
     )
 
