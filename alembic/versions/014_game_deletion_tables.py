@@ -18,13 +18,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-
-    if bind.dialect.name == "postgresql":
-        op.execute(
-            "CREATE TYPE gamedeletionrequeststatus AS ENUM ('pending')"
-        )
-
     op.create_table(
         "game_deletion_requests",
         sa.Column("id", sa.Integer(), nullable=False, autoincrement=True),
