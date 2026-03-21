@@ -70,6 +70,12 @@ class TestFrontendFiles:
         content = open(path).read()
         assert 'id="side-panel"' in content
 
+    def test_index_html_disables_caching_for_assets(self):
+        path = os.path.join(FRONTEND_DIR, "index.html")
+        content = open(path).read()
+        assert 'http-equiv="Cache-Control"' in content
+        assert '?v=frontend-factions-20260321' in content
+
 
 # ---------------------------------------------------------------------------
 # API JS structure checks
@@ -772,3 +778,20 @@ class TestMainJsTask17Structure:
     def test_calls_actions_validate_create_game(self):
         source = self._load_source()
         assert "validateCreateGame" in source
+
+
+class TestAppMainFrontendServing:
+    """Verify the app serves the frontend entrypoint and no-cache static files."""
+
+    def _load_source(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", "app", "main.py")) as f:
+            return f.read()
+
+    def test_root_redirects_to_static_index(self):
+        source = self._load_source()
+        assert 'RedirectResponse(url="/static/index.html"' in source
+
+    def test_static_files_use_no_cache_handler(self):
+        source = self._load_source()
+        assert 'class NoCacheStaticFiles(StaticFiles)' in source
+        assert 'app.mount("/static", NoCacheStaticFiles' in source
