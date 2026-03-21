@@ -4,7 +4,6 @@ Covers:
 - PlanetPopulation model creation and validation
 - execute_colonize: valid colonization, wrong cube type rejected,
   no colony ship rejected, colony ship consumed, not-owned hex rejected
-- execute_population_growth: place cube via INFLUENCE on owned hex
 - Enforce max population per hex (one cube per planet slot)
 - calculate_colony_income: regular and advanced planet income
 - count_colony_discs_for_player: owned hex counting
@@ -33,7 +32,6 @@ from app.services.colony_service import (
     calculate_colony_income,
     count_colony_discs_for_player,
     execute_colonize,
-    execute_population_growth,
     remove_one_colony_for_bankruptcy,
     remove_population_from_hex,
 )
@@ -401,40 +399,84 @@ async def test_colonize_max_population_enforced(db_session: AsyncSession):
 
 
 # ---------------------------------------------------------------------------
-# Population growth via INFLUENCE
+# Planta faction: colony ship bypass
 # ---------------------------------------------------------------------------
 
-async def test_population_growth_success(db_session: AsyncSession):
-    game, player = await _make_game_and_player(db_session)
-    planets = [{"type": "science", "advanced": False}]
+async def test_planta_colonize_without_colony_ship(db_session: AsyncSession):
+    """Planta faction can colonize with 0 colony ships — the bypass is mandatory
+    since Planta starts with no colony ships per the canonical faction rules."""
+    user = User(email="planta_col@test.com", username="planta_col", hashed_password="x")
+    db_session.add(user)
+    await db_session.flush()
+
+    game = Game(
+        name="planta-col-game",
+        status=GameStatus.active,
+        max_players=2,
+        current_round=1,
+        current_phase=GamePhase.action,
+        host_user_id=user.id,
+    )
+    db_session.add(game)
+    await db_session.flush()
+
+    player = Player(
+        game_id=game.id,
+        user_id=user.id,
+        faction_id="planta",
+        turn_order=0,
+    )
+    db_session.add(player)
+    await db_session.flush()
+
+    resources = PlayerResources(
+        player_id=player.id,
+        money=10,
+        science=10,
+        materials=10,
+        population_cubes={"money": 5, "science": 5, "materials": 5},
+        colony_ships=0,  # Planta starts with 0 colony ships
+        influence_discs_total=11,
+        influence_discs_used=0,
+    )
+    db_session.add(resources)
+    await db_session.flush()
+
+    planets = [{"type": "money", "advanced": False}]
     hex_tile, _ = await _make_owned_hex_with_planets(
         db_session, game.id, player.id, planets
     )
 
-    result = await execute_population_growth(db_session, game.id, player.id, hex_tile.id, 0)
+    result = await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
-    assert result["cube_type"] == "science"
     assert result["colony_ship_consumed"] is False
+    assert result["cube_type"] == "money"
 
-    pop_result = await db_session.execute(
-        select(PlanetPopulation).where(PlanetPopulation.hex_tile_id == hex_tile.id)
+    # Colony ships remain 0 — none consumed
+    res_result = await db_session.execute(
+        select(PlayerResources).where(PlayerResources.player_id == player.id)
     )
-    populations = list(pop_result.scalars().all())
-    assert len(populations) == 1
-    assert populations[0].population_type == "science"
+    assert res_result.scalar_one().colony_ships == 0
 
 
-async def test_population_growth_rejects_unowned_hex(db_session: AsyncSession):
+async def test_non_planta_with_zero_colony_ships_cannot_colonize(db_session: AsyncSession):
+    """Non-Planta players with 0 colony ships are rejected — confirms the bypass
+    is faction-specific and not a general zero-ship allowance."""
     game, player = await _make_game_and_player(db_session)
-    planets = [{"type": "science", "advanced": False}]
+    planets = [{"type": "money", "advanced": False}]
     hex_tile, _ = await _make_owned_hex_with_planets(
-        db_session, game.id, player.id, planets, q=7, r=7
+        db_session, game.id, player.id, planets
     )
-    hex_tile.owner_player_id = None  # take away ownership
+
+    res_result = await db_session.execute(
+        select(PlayerResources).where(PlayerResources.player_id == player.id)
+    )
+    resources = res_result.scalar_one()
+    resources.colony_ships = 0
     await db_session.flush()
 
-    with pytest.raises(ValueError, match="not owned by you"):
-        await execute_population_growth(db_session, game.id, player.id, hex_tile.id, 0)
+    with pytest.raises(ValueError, match="colony ship"):
+        await execute_colonize(db_session, game.id, player.id, hex_tile.id, 0)
 
 
 # ---------------------------------------------------------------------------

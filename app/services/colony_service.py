@@ -266,62 +266,6 @@ async def execute_colonize(
 
 
 # ---------------------------------------------------------------------------
-# Population growth via INFLUENCE
-# ---------------------------------------------------------------------------
-
-async def execute_population_growth(
-    db: AsyncSession,
-    game_id: int,
-    player_id: int,
-    hex_tile_id: int,
-    planet_slot: int,
-) -> dict:
-    """Place a population cube on an owned hex via the INFLUENCE action.
-
-    No colony ship required — this represents growing the population through
-    administrative influence rather than sending colonists.
-
-    Players with Orbital/Morphogenesis tech may use any cube type.
-
-    Returns a summary dict.
-    Raises ValueError on validation failure.
-    """
-    hex_result = await db.execute(
-        select(HexTile).where(HexTile.id == hex_tile_id)
-    )
-    hex_tile = hex_result.scalar_one_or_none()
-    if hex_tile is None:
-        raise ValueError(f"Hex tile {hex_tile_id} not found")
-    if hex_tile.game_id != game_id:
-        raise ValueError(f"Hex tile {hex_tile_id} does not belong to this game")
-    if not hex_tile.is_explored:
-        raise ValueError(f"Hex {hex_tile_id} has not been explored yet")
-    if hex_tile.owner_player_id != player_id:
-        raise ValueError(f"Hex {hex_tile_id} is not owned by you")
-
-    flexible = await _player_has_tech(db, player_id, _ORBITAL_TECHS)
-    population = await _validate_and_place_cube(
-        db, player_id, hex_tile_id, planet_slot, ignore_type_match=flexible
-    )
-
-    sys_result = await db.execute(
-        select(System).where(System.hex_tile_id == hex_tile_id)
-    )
-    system = sys_result.scalar_one_or_none()
-    planet_type = system.planets[planet_slot]["type"] if system else "unknown"
-    is_advanced = system.planets[planet_slot].get("advanced", False) if system else False
-
-    return {
-        "hex_tile_id": hex_tile_id,
-        "planet_slot": planet_slot,
-        "cube_type": population.population_type,
-        "planet_type": planet_type,
-        "is_advanced": is_advanced,
-        "colony_ship_consumed": False,
-    }
-
-
-# ---------------------------------------------------------------------------
 # Influence withdrawal (unclaming a sector)
 # ---------------------------------------------------------------------------
 

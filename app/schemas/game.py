@@ -5,9 +5,6 @@ from pydantic import BaseModel, EmailStr, field_validator
 
 from app.models.game import GamePhase, GameStatus
 from app.models.hex_tile import TileType
-from app.models.player import Species  # retained: legacy `species` field still in PlayerResponse
-
-
 class GameCreate(BaseModel):
     name: str
     max_players: int = 4
@@ -24,7 +21,6 @@ class PlayerResponse(BaseModel):
     id: int
     user_id: int
     username: Optional[str] = None
-    species: Optional[Species]
     faction_id: Optional[str] = None
     turn_order: Optional[int]
     is_active_turn: bool

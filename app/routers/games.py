@@ -115,7 +115,6 @@ async def _game_response_for_user(db: AsyncSession, game, players, current_user_
                 id=p.id,
                 user_id=p.user_id,
                 username=username_map.get(p.user_id),
-                species=p.species,
                 faction_id=p.faction_id,
                 turn_order=p.turn_order,
                 is_active_turn=p.is_active_turn,
