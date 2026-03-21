@@ -153,7 +153,12 @@ async def get_available_factions(
             detail="Faction selection is only available during the lobby phase",
         )
     players = await get_players_for_game(db, game.id)
-    chosen_ids = [p.faction_id for p in players if p.faction_id]
+    current_player = await get_player_in_game(db, game.id, current_user.id)
+    chosen_ids = [
+        p.faction_id
+        for p in players
+        if p.faction_id and (current_player is None or p.id != current_player.id)
+    ]
     unavailable = get_unavailable_factions(chosen_ids)
 
     available = [f for f in list_factions() if f.faction_id not in unavailable]

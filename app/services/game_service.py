@@ -116,9 +116,6 @@ async def select_faction(
     db: AsyncSession, game: Game, user: User, faction_id: str
 ) -> Player:
     """Assign *faction_id* to the player, enforcing uniqueness and board-pair exclusion."""
-    if faction_id not in FACTION_DATA:
-        raise ValueError(f"Unknown faction '{faction_id}'")
-
     player = await get_player_in_game(db, game.id, user.id)
     if player is None:
         raise ValueError("Not a player in this game")
@@ -126,6 +123,15 @@ async def select_faction(
     players = await get_players_for_game(db, game.id)
     chosen_ids = [p.faction_id for p in players if p.faction_id and p.id != player.id]
     unavailable = get_unavailable_factions(chosen_ids)
+
+    if faction_id == "random":
+        available_ids = [fid for fid in FACTION_DATA if fid not in unavailable]
+        if not available_ids:
+            raise ValueError("No factions are available for random selection")
+        faction_id = secrets.choice(available_ids)
+
+    if faction_id not in FACTION_DATA:
+        raise ValueError(f"Unknown faction '{faction_id}'")
 
     if faction_id in unavailable:
         pair = FACTION_DATA[faction_id].board_pair
