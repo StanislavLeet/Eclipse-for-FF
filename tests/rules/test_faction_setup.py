@@ -225,6 +225,27 @@ class TestSelectFactionService:
         updated = await select_faction(db_session, game=game, user=user, faction_id="mechanema")
         assert updated.faction_id == "mechanema"
 
+    async def test_select_faction_random_assigns_available_faction(self, db_session):
+        game = Game(name="random-faction-test")
+        user1 = User(email="random1@example.com", username="random1", hashed_password="pw")
+        user2 = User(email="random2@example.com", username="random2", hashed_password="pw")
+        db_session.add_all([game, user1, user2])
+        await db_session.commit()
+        await db_session.refresh(game)
+        await db_session.refresh(user1)
+        await db_session.refresh(user2)
+
+        db_session.add_all([
+            Player(game_id=game.id, user_id=user1.id, turn_order=0),
+            Player(game_id=game.id, user_id=user2.id, turn_order=1, faction_id="terran_directorate"),
+        ])
+        await db_session.commit()
+
+        updated = await select_faction(db_session, game=game, user=user1, faction_id="random")
+        assert updated.faction_id in FACTION_DATA
+        assert updated.faction_id != "terran_directorate"
+        assert updated.faction_id != "eridani_empire"
+
     async def test_select_faction_rejects_unknown_faction(self, db_session):
         game = Game(name="unknown-faction-test")
         user = User(email="svc2@example.com", username="svc2", hashed_password="pw")
@@ -481,15 +502,70 @@ class TestFactionEndpoints:
             headers=_auth(host_token),
         )
 
-        # Now terran_directorate and eridani_empire should both be gone
+        # For the selecting player, the current faction stays visible so it can be re-selected
         after_resp = await db_client.get(
             f"/games/{game_id}/available-factions", headers=_auth(host_token)
         )
         assert after_resp.status_code == 200
         available_ids = {f["faction_id"] for f in after_resp.json()}
-        assert "terran_directorate" not in available_ids
+        assert "terran_directorate" in available_ids
         assert "eridani_empire" not in available_ids
-        assert len(after_resp.json()) == 7
+        assert len(after_resp.json()) == 8
+
+    async def test_available_factions_hide_current_players_choice_from_others(self, db_client: AsyncClient):
+        host_token = await _register_and_login(db_client, "host5b@example.com", "host5b")
+        guest_token = await _register_and_login(db_client, "guest5b@example.com", "guest5b")
+
+        create_resp = await db_client.post(
+            "/games", json={"name": "Avail Other Player Test", "max_players": 2}, headers=_auth(host_token)
+        )
+        game_id = create_resp.json()["id"]
+
+        await db_client.post(
+            f"/games/{game_id}/join", json={"token": None}, headers=_auth(guest_token)
+        )
+        await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
+            headers=_auth(host_token),
+        )
+
+        guest_available_resp = await db_client.get(
+            f"/games/{game_id}/available-factions", headers=_auth(guest_token)
+        )
+        assert guest_available_resp.status_code == 200
+        guest_available_ids = {f["faction_id"] for f in guest_available_resp.json()}
+        assert "terran_directorate" not in guest_available_ids
+        assert "eridani_empire" not in guest_available_ids
+
+    async def test_select_faction_random_via_api(self, db_client: AsyncClient):
+        host_token = await _register_and_login(db_client, "host5c@example.com", "host5c")
+        guest_token = await _register_and_login(db_client, "guest5c@example.com", "guest5c")
+
+        create_resp = await db_client.post(
+            "/games", json={"name": "Random API Test", "max_players": 2}, headers=_auth(host_token)
+        )
+        game_id = create_resp.json()["id"]
+
+        await db_client.post(
+            f"/games/{game_id}/join", json={"token": None}, headers=_auth(guest_token)
+        )
+        await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "terran_directorate"},
+            headers=_auth(guest_token),
+        )
+
+        random_resp = await db_client.post(
+            f"/games/{game_id}/select-faction",
+            json={"faction_id": "random"},
+            headers=_auth(host_token),
+        )
+        assert random_resp.status_code == 200
+        faction_id = random_resp.json()["faction_id"]
+        assert faction_id in FACTION_DATA
+        assert faction_id != "terran_directorate"
+        assert faction_id != "eridani_empire"
 
     async def test_start_game_requires_faction_selection(self, db_client: AsyncClient):
         host_token = await _register_and_login(db_client, "host6@example.com", "host6")
