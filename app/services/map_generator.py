@@ -21,7 +21,6 @@ from app.data.setup_rules import (
     HOMEWORLD_POSITIONS,
     OPTIONAL_MODULES,
     SETUP_CONFIGS,
-    STARTING_SECTOR_POSITIONS,
 )
 from app.data.system_tiles import (
     ALL_TILES,
@@ -30,7 +29,6 @@ from app.data.system_tiles import (
     HOMEWORLD_TILES,
     INNER_RING_TILES,
     OUTER_RING_TILES,
-    STARTING_SECTOR_TILES,
     SystemTile,
 )
 from app.data.npc_blueprints import NPC_BLUEPRINTS
@@ -141,7 +139,7 @@ def _faction_key(player: Player) -> str:
         return player.faction_id
     raise ValueError(
         f"Player {player.id} has no faction_id set; "
-        "cannot assign homeworld/starting-sector tiles."
+        "cannot assign homeworld tiles."
     )
 
 
@@ -169,11 +167,10 @@ async def generate_map(
     Layout (rules-accurate per setup_rules.SETUP_CONFIGS):
     - (0,0): Galactic Center (pre-explored, GCDS token)
     - Ring 3 corners (player positions): homeworld tiles (pre-explored, one per player)
-    - Ring 2 spoke positions (player positions): starting sectors (pre-explored, per player)
     - Ring 3 corners (guardian positions): guardian sectors (pre-explored, guardian token)
       — skipped for 6-player games (all corners occupied by players)
     - Ring 1 (6 positions): shuffled inner tiles (unexplored, face-down)
-    - Ring 2 (remaining non-player positions): shuffled inner/outer tiles (unexplored)
+    - Ring 2 (12 positions): shuffled outer tiles (unexplored)
     - Ring 3 (remaining non-player/guardian positions for 5-6p): shuffled outer tiles
 
     Args:
@@ -181,7 +178,7 @@ async def generate_map(
         game_id: ID of the game to generate the map for.
         players: List of Player objects (must have faction_id set).
         rules_modules: List of optional module IDs enabled for this game
-            (e.g., ["hyperlanes", "hyperportals"]).  Pass None or [] for base game.
+            (e.g., ["hyperlanes", "hyperportals"]). Pass None or [] for base game.
 
     Returns:
         List of all HexTile objects created for the game.
@@ -243,7 +240,7 @@ async def generate_map(
     ))
     placed_with_template[(0, 0)] = (gc_tile, GALACTIC_CENTER)
 
-    # ---- Homeworld and starting sector tiles (one per player) ----
+    # ---- Player homeworld tiles (one per player) ----
     sorted_players = sorted(
         players,
         key=lambda p: p.turn_order if p.turn_order is not None else 0,
@@ -256,26 +253,18 @@ async def generate_map(
         faction_key = _faction_key(player)
 
         hw_template = HOMEWORLD_TILES.get(faction_key)
-        ss_template = STARTING_SECTOR_TILES.get(faction_key)
         if hw_template is None:
             raise ValueError(
                 f"No homeworld tile found for faction {faction_key!r}. "
                 "Check that HOMEWORLD_TILES in system_tiles.py includes this faction."
             )
-        if ss_template is None:
-            raise ValueError(
-                f"No starting-sector tile found for faction {faction_key!r}. "
-                "Check that STARTING_SECTOR_TILES in system_tiles.py includes this faction."
-            )
 
         hw_pos = HOMEWORLD_POSITIONS[spoke_idx]
-        ss_pos = STARTING_SECTOR_POSITIONS[spoke_idx]
 
         # Rotation: the default homeworld wormhole faces direction 3 (West / inward
         # toward center for spoke 0).  Rotating by spoke_idx shifts it to face the
         # inward direction for that spoke.
         hw_rotation = spoke_idx
-        ss_rotation = spoke_idx
 
         hw_tile = HexTile(
             game_id=game_id,
@@ -290,20 +279,6 @@ async def generate_map(
         db.add(hw_tile)
         placed[hw_pos] = hw_tile
         player_tiles.append(hw_tile)
-
-        ss_tile = HexTile(
-            game_id=game_id,
-            q=ss_pos.q,
-            r=ss_pos.r,
-            tile_type=TileType.starting_sector,
-            tile_template_id=ss_template.tile_id,
-            rotation=ss_rotation,
-            is_explored=True,
-            owner_player_id=player.id,
-        )
-        db.add(ss_tile)
-        placed[ss_pos] = ss_tile
-        player_tiles.append(ss_tile)
 
     await db.flush()
 
