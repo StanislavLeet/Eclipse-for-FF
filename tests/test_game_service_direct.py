@@ -368,7 +368,7 @@ class TestGenerateMapDirect:
         )
         tiles = result.scalars().all()
         homeworlds = [t for t in tiles if t.owner_player_id is not None]
-        assert len(homeworlds) >= 3 * 2  # at least 2 tiles (hw + starting sector) per player
+        assert len(homeworlds) == 3  # exactly one owned homeworld tile per player
 
     async def test_generate_map_invalid_player_count_raises(self, db_session: AsyncSession):
         game, players = await self._create_game_with_players(

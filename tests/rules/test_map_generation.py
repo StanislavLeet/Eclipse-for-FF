@@ -5,7 +5,7 @@ Validates the rules-accurate galaxy generator:
   - Guardian sector placement at unused homeworld corners
   - Six-player exception: no guardian sectors
   - SectorToken creation for guardians, ancients, and GCDS
-  - Homeworld and starting-sector wormhole orientation (inward-facing)
+  - Homeworld wormhole orientation (inward-facing)
   - Wormhole-facing validation function
   - Optional module (Hyperlanes / Hyperportals) framework support
   - Map representation builder returns consistent data
@@ -23,7 +23,6 @@ from app.data.system_tiles import (
     GALACTIC_CENTER,
     GUARDIAN_SECTOR,
     HOMEWORLD_TILES,
-    STARTING_SECTOR_TILES,
     SystemTile,
 )
 from app.models.game import Game
@@ -143,7 +142,7 @@ async def test_homeworld_count(db_session, n_players):
 
 @pytest.mark.parametrize("n_players", [2, 3, 4, 5, 6])
 async def test_starting_sector_count(db_session, n_players):
-    """Exactly n_players starting_sector tiles placed, each pre-explored and owned."""
+    """Separate starting-sector tiles should not be generated."""
     game, players = await _make_game_and_players(db_session, n_players)
     await generate_map(db_session, game.id, players)
 
@@ -154,10 +153,7 @@ async def test_starting_sector_count(db_session, n_players):
         )
     )
     ss_tiles = list(result.scalars().all())
-    assert len(ss_tiles) == n_players
-    for t in ss_tiles:
-        assert t.is_explored is True
-        assert t.owner_player_id is not None
+    assert ss_tiles == []
 
 
 @pytest.mark.parametrize("n_players", [2, 3, 4, 5, 6])
@@ -387,36 +383,17 @@ async def test_homeworld_wormhole_faces_inward(db_session, n_players, spoke_idx)
 
 
 async def test_starting_sector_wormholes(db_session):
-    """Starting sector wormholes [0,3] rotated by spoke_idx give correct directions."""
+    """Generated maps should not contain separate starting-sector tiles."""
     n_players = 2
     game, players = await _make_game_and_players(db_session, n_players)
     await generate_map(db_session, game.id, players)
-
-    config = SETUP_CONFIGS[n_players]
-    sorted_players = sorted(players, key=lambda p: p.turn_order if p.turn_order is not None else 0)
-
-    for turn_idx, player in enumerate(sorted_players):
-        spoke_idx = config.player_position_indices[turn_idx]
-        faction_key = player.faction_id
-        ss_template = STARTING_SECTOR_TILES[faction_key]
-
-        result = await db_session.execute(
-            select(HexTile).where(
-                HexTile.game_id == game.id,
-                HexTile.tile_type == TileType.starting_sector,
-                HexTile.owner_player_id == player.id,
-            )
+    result = await db_session.execute(
+        select(HexTile).where(
+            HexTile.game_id == game.id,
+            HexTile.tile_type == TileType.starting_sector,
         )
-        ss_tile = result.scalar_one()
-        wormholes = effective_wormholes(ss_template, ss_tile.rotation)
-
-        # The starting sector default wormholes are [0, 3].
-        # After rotation by spoke_idx they become [(0+spoke_idx)%6, (3+spoke_idx)%6].
-        expected_wh = {spoke_idx % 6, (spoke_idx + 3) % 6}
-        assert wormholes == expected_wh, (
-            f"Starting sector for spoke {spoke_idx}: expected wormholes {expected_wh}, "
-            f"got {wormholes}"
-        )
+    )
+    assert list(result.scalars().all()) == []
 
 
 # ---------------------------------------------------------------------------
